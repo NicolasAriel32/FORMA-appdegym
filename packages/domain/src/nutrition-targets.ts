@@ -46,7 +46,7 @@ const MIN_FAT_PER_KG = 0.6;
 
 export function validateBodyProfile(profile: BodyProfile): void {
   if (profile.sex !== "male" && profile.sex !== "female") throw new BodyProfileError("Elegí una opción de sexo para la fórmula.", "sex");
-  if (!Number.isFinite(profile.ageYears) || profile.ageYears < 16 || profile.ageYears > 90) throw new BodyProfileError("La edad debe estar entre 16 y 90 años.", "ageYears");
+  if (!Number.isFinite(profile.ageYears) || profile.ageYears < 18 || profile.ageYears > 90) throw new BodyProfileError("Las metas automáticas son solo para personas de 18 a 90 años.", "ageYears");
   if (!Number.isFinite(profile.weightKg) || profile.weightKg < 35 || profile.weightKg > 250) throw new BodyProfileError("El peso debe estar entre 35 y 250 kg.", "weightKg");
   if (!Number.isFinite(profile.heightCm) || profile.heightCm < 130 || profile.heightCm > 230) throw new BodyProfileError("La altura debe estar entre 130 y 230 cm.", "heightCm");
   if (!(profile.activity in activityMultipliers)) throw new BodyProfileError("Elegí un nivel de actividad.", "activity");

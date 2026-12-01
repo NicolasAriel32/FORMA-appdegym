@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import "./nutrition.css";
+import { FoodPhotoAnalyzer, type PhotoEntry } from "./nutrition/FoodPhotoAnalyzer.js";
 import { BodyProfileError, estimateMacroTargets, type ActivityLevel, type BodyGoal, type BodyProfile, type BiologicalSex } from "../../../packages/domain/src/nutrition-targets.js";
 
 type Goals = { calories: number; protein: number; carbs: number; fats: number };
@@ -61,17 +62,19 @@ function numberFrom(form: FormData, key: string): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-type NutritionViewProps = { ownerId: string | null; onBack: () => void };
+type NutritionViewProps = { ownerId: string | null; accessToken: string | null; onBack: () => void };
+
+const nutritionAiUrl = import.meta.env.VITE_NUTRITION_AI_URL?.trim() || null;
 
 export function NutritionView(props: NutritionViewProps): ReactElement {
   // Reset all local state on account changes; never retain the previous owner's entries.
   return <NutritionViewContent key={props.ownerId === null ? "demo" : "owner:" + props.ownerId} {...props} />;
 }
 
-function NutritionViewContent({ ownerId, onBack }: NutritionViewProps): ReactElement {
+function NutritionViewContent({ ownerId, accessToken, onBack }: NutritionViewProps): ReactElement {
   const storageKey = "forma.nutrition.v1." + (ownerId ?? "demo");
   const [data, setData] = useState<NutritionData>(() => readNutritionData(storageKey));
-  const [editor, setEditor] = useState<"food" | "goals" | "calculator" | null>(null);
+  const [editor, setEditor] = useState<"food" | "photo" | "goals" | "calculator" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const day = todayKey();
   const todaysEntries = useMemo(() => data.entries.filter((entry) => entry.date === day), [data.entries, day]);
@@ -110,6 +113,12 @@ function NutritionViewContent({ ownerId, onBack }: NutritionViewProps): ReactEle
       date: day,
     };
     save({ ...data, entries: [entry, ...data.entries].slice(0, 500) });
+    if (localStorage.getItem(storageKey) !== null) setEditor(null);
+  }
+
+  function savePhotoEntries(items: PhotoEntry[]): void {
+    const entries: FoodEntry[] = items.map((item) => ({ id: crypto.randomUUID(), ...item, date: day }));
+    save({ ...data, entries: [...entries, ...data.entries].slice(0, 500) });
     if (localStorage.getItem(storageKey) !== null) setEditor(null);
   }
 
@@ -173,7 +182,7 @@ function NutritionViewContent({ ownerId, onBack }: NutritionViewProps): ReactEle
     </section>
 
     <section className="nutrition-food-section">
-      <div className="section-heading"><div><p className="eyebrow">REGISTRO DIARIO</p><h2>Comidas y alimentos</h2></div><button className="nutrition-add" type="button" onClick={() => setEditor("food")}><span>＋</span> Agregar</button></div>
+      <div className="section-heading"><div><p className="eyebrow">REGISTRO DIARIO</p><h2>Comidas y alimentos</h2></div><div className="nutrition-add-actions"><button className="nutrition-add is-photo" type="button" onClick={() => { setMessage(null); setEditor("photo"); }}><span aria-hidden="true">◉</span> Foto</button><button className="nutrition-add" type="button" onClick={() => setEditor("food")}><span>＋</span> Agregar</button></div></div>
       {message && editor === null ? <p className="form-error" role="alert">{message}</p> : null}
       <div className="nutrition-meal-list">{grouped.map(({ meal, entries }) => <section className="nutrition-meal" key={meal}>
         <div className="nutrition-meal-heading"><h3>{meal}</h3><span>{entries.length === 0 ? "Sin registros" : entries.length + (entries.length === 1 ? " alimento" : " alimentos")}</span></div>
@@ -188,9 +197,9 @@ function NutritionViewContent({ ownerId, onBack }: NutritionViewProps): ReactEle
 
     {editor !== null ? <div className="nutrition-modal-layer" role="presentation" onClick={() => setEditor(null)}>
       <section className="nutrition-editor" role="dialog" aria-modal="true" aria-labelledby="nutrition-editor-title" onClick={(event) => event.stopPropagation()}>
-        <div className="drawer-header"><div><p className="eyebrow">{editor === "food" ? "REGISTRO DEL DÍA" : editor === "calculator" ? "ESTIMACIÓN PERSONAL" : "CONFIGURACIÓN PERSONAL"}</p><h2 id="nutrition-editor-title">{editor === "food" ? "Agregar alimento" : editor === "calculator" ? "Calcular tus metas" : "Tus metas diarias"}</h2></div><button className="close-button" type="button" onClick={() => setEditor(null)} aria-label="Cerrar">×</button></div>
+        <div className="drawer-header"><div><p className="eyebrow">{editor === "food" ? "REGISTRO DEL DÍA" : editor === "photo" ? "RECONOCIMIENTO CON IA · PRUEBA" : editor === "calculator" ? "ESTIMACIÓN PERSONAL" : "CONFIGURACIÓN PERSONAL"}</p><h2 id="nutrition-editor-title">{editor === "food" ? "Agregar alimento" : editor === "photo" ? "Analizar una foto" : editor === "calculator" ? "Calcular tus metas" : "Tus metas diarias"}</h2></div><button className="close-button" type="button" onClick={() => setEditor(null)} aria-label="Cerrar">×</button></div>
         {message ? <p className="form-error" role="alert">{message}</p> : null}
-        {editor === "calculator" ? <form className="nutrition-form" onSubmit={saveCalculatedGoals} noValidate>
+        {editor === "photo" ? <FoodPhotoAnalyzer aiUrl={nutritionAiUrl} accessToken={accessToken} meals={meals} onSave={savePhotoEntries} /> : editor === "calculator" ? <form className="nutrition-form" onSubmit={saveCalculatedGoals} noValidate>
           <p className="nutrition-form-hint">Usamos la fórmula Mifflin-St Jeor para estimar tu gasto diario y repartir proteína, grasas y carbohidratos. Es un punto de partida: después podés editar cada valor.</p>
           <fieldset className="nutrition-choice"><legend>Objetivo</legend>{goalOptions.map((option) => <label key={option.value}><input type="radio" name="goal" value={option.value} defaultChecked={(profile?.goal ?? "maintain") === option.value} /><span>{option.label}</span></label>)}</fieldset>
           <fieldset className="nutrition-choice"><legend>Sexo (para la fórmula)</legend><label><input type="radio" name="sex" value="male" defaultChecked={(profile?.sex ?? "male") === "male"} /><span>Masculino</span></label><label><input type="radio" name="sex" value="female" defaultChecked={profile?.sex === "female"} /><span>Femenino</span></label></fieldset>

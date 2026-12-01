@@ -10,9 +10,10 @@
     "dev:web": "vite --config apps/web/vite.config.ts",
     "preview:web": "vite preview --config apps/web/vite.config.ts",
     "test": "npm run build && node --test dist/apps/api/test/*.test.js dist/apps/web/test/*.test.js dist/packages/domain/test/*.test.js dist/packages/sync/test/*.test.js",
-    "test:nutrition": "node --test packages/domain/test/nutrition-engine.test.mjs packages/domain/test/nutrition-catalog.test.mjs packages/domain/test/nutrition-vision-tool.test.mjs",
+    "test:nutrition": "node --test packages/domain/test/nutrition-engine.test.mjs packages/domain/test/nutrition-catalog.test.mjs packages/domain/test/nutrition-vision-tool.test.mjs apps/nutrition-ai-worker/test/worker.test.mjs",
     "catalog:build": "node tools/nutrition/build-catalog.mjs",
-    "vision:test": "node tools/nutrition/vision-test.mjs"
+    "vision:test": "node tools/nutrition/vision-test.mjs",
+    "worker:build": "node tools/nutrition/build-worker.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",

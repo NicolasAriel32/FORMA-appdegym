@@ -1,3 +1,8 @@
-# FORMA Nutrition AI — F0
+# FORMA Nutrition AI
 
-Worker aislado `forma-nutricion-ia-dev`. Binding `AI`, variable `NUTRITION_AI_ENABLED=false`, `NUTRITION_AI_MODEL=@cf/meta/llama-3.2-11b-vision-instruct`. Fecha de compatibilidad 2026-12-01. workers.dev y previews deshabilitados. Sin inferencias ni rutas públicas. No activar hasta completar licencia, autenticación y controles de consumo. Código provisional deliberadamente devuelve 503; no depende de la bandera para evitar activación accidental.
+Worker `forma-nutricion-ia`: recibe la foto de una comida, valida la sesión de Supabase, descuenta el cupo diario y devuelve los alimentos del catálogo con gramos. Modelo: `@cf/meta/llama-3.2-11b-vision-instruct` (licencia de Meta confirmada por el titular el 2026-12-01).
+
+- Código fuente: `src/worker.mjs`. El catálogo para el modelo (`src/catalog.mjs`) se genera.
+- `worker.js` es el archivo único para pegar en Cloudflare. Se regenera con `npm run worker:build`.
+- Tests: `npm run test:nutrition`.
+- Activación paso a paso: `docs/nutricion-ia/activar-foto.md`.

@@ -1,0 +1,32 @@
+{
+  "exerciseId": "goblet-double-squat",
+  "name": "Sentadilla doble con mancuerna",
+  "assetVersion": "0.1.0-pilot",
+  "status": "pilot",
+  "phases": [
+    "standing",
+    "partial",
+    "standing",
+    "deep",
+    "standing"
+  ],
+  "targetMuscles": [
+    "Cuádriceps",
+    "Glúteo mayor"
+  ],
+  "secondaryMuscles": [
+    "Aductores",
+    "Erectores espinales",
+    "Core"
+  ],
+  "equipment": [
+    "Una mancuerna"
+  ],
+  "camera": "three-quarter front",
+  "resolution": "1008 × 672 MP4 y WebP",
+  "durationSeconds": 4.7,
+  "reviewedAt": null,
+  "reviewer": null,
+  "sourceBlend": null,
+  "notes": "Cuatro imágenes generadas con IA (de pie, parcial, muslos paralelos y profunda). Loop de una sola pasada: de pie, parcial, de pie, profunda pasando por la parcial y los muslos paralelos, y de pie (--no-reverse --transition 8 --flow-scale 2 --holds 12,5,3,x,x,6,x,x,4). Requiere revisión profesional."
+}

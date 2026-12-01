@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
-export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck" | "sissy";
+export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck" | "sissy" | "dblsquat";
 export type ExerciseVisualMode = "movement" | "muscles";
 
 const media = {
@@ -102,6 +102,13 @@ const media = {
     duration: 4.1,
     equipment: "Máquina de extensión de piernas",
     focus: "Cuádriceps",
+  },
+  dblsquat: {
+    folder: "/media/exercises/goblet-double-squat",
+    label: "Sentadilla doble con mancuerna: parcial y profunda, vista frontal de tres cuartos",
+    duration: 4.7,
+    equipment: "Una mancuerna",
+    focus: "Cuádriceps y glúteos",
   },
   sissy: {
     folder: "/media/exercises/sissy-squat-machine",

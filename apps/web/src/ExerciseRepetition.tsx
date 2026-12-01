@@ -106,7 +106,7 @@ const media = {
   dblsquat: {
     folder: "/media/exercises/goblet-double-squat",
     label: "Sentadilla doble con mancuerna: parcial y profunda, vista frontal de tres cuartos",
-    duration: 4.5,
+    duration: 4.7,
     equipment: "Una mancuerna",
     focus: "Cuádriceps y glúteos",
   },

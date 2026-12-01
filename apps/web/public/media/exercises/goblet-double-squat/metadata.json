@@ -24,9 +24,9 @@
   ],
   "camera": "three-quarter front",
   "resolution": "1008 × 672 MP4 y WebP",
-  "durationSeconds": 4.5,
+  "durationSeconds": 4.7,
   "reviewedAt": null,
   "reviewer": null,
   "sourceBlend": null,
-  "notes": "Tres imágenes generadas con IA (de pie, parcial y profunda). Loop de una sola pasada: de pie, parcial, de pie, profunda pasando por la parcial y de pie (--no-reverse --transition 10 --flow-scale 2 --holds 12,5,3,x,6,x,4). Entre parcial y profunda queda un fantasma breve; una pose extra con muslos paralelos al piso lo eliminaría. Requiere revisión profesional."
+  "notes": "Cuatro imágenes generadas con IA (de pie, parcial, muslos paralelos y profunda). Loop de una sola pasada: de pie, parcial, de pie, profunda pasando por la parcial y los muslos paralelos, y de pie (--no-reverse --transition 8 --flow-scale 2 --holds 12,5,3,x,x,6,x,x,4). Requiere revisión profesional."
 }

@@ -1,0 +1,28 @@
+{
+  "exerciseId": "sissy-squat-machine",
+  "name": "Sentadilla sissy en máquina",
+  "assetVersion": "0.1.0-pilot",
+  "status": "pilot",
+  "phases": [
+    "standing",
+    "mid",
+    "bottom"
+  ],
+  "targetMuscles": [
+    "Cuádriceps"
+  ],
+  "secondaryMuscles": [
+    "Core (estabilización)",
+    "Tibial anterior"
+  ],
+  "equipment": [
+    "Banco de sentadilla sissy"
+  ],
+  "camera": "three-quarter side",
+  "resolution": "1008 × 672 MP4 y WebP",
+  "durationSeconds": 4.1,
+  "reviewedAt": null,
+  "reviewer": null,
+  "sourceBlend": null,
+  "notes": "Tres imágenes generadas con IA (de pie, rodillas a 45° y fondo con rodillas a 90°), unidas con morph por flujo óptico (--flow-scale 2). La máquina es idéntica en las 3 poses. Requiere revisión profesional."
+}

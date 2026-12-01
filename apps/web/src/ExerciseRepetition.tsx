@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
-export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck";
+export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck" | "sissy";
 export type ExerciseVisualMode = "movement" | "muscles";
 
 const media = {
@@ -101,6 +101,13 @@ const media = {
     label: "Extensión de cuádriceps en máquina, vista lateral de tres cuartos",
     duration: 4.1,
     equipment: "Máquina de extensión de piernas",
+    focus: "Cuádriceps",
+  },
+  sissy: {
+    folder: "/media/exercises/sissy-squat-machine",
+    label: "Sentadilla sissy en máquina, vista lateral de tres cuartos",
+    duration: 4.1,
+    equipment: "Banco de sentadilla sissy",
     focus: "Cuádriceps",
   },
   lunge: {

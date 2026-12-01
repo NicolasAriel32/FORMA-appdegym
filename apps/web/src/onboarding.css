@@ -1,0 +1,45 @@
+/* Primera vez: 3 preguntas a pantalla completa, botones grandes para el pulgar. */
+.onboarding-layer { position: fixed; z-index: 60; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: radial-gradient(circle at 80% -10%, rgba(95, 78, 195, .28), transparent 40%), #0a0c13; }
+.onboarding { display: flex; flex-direction: column; min-height: 100dvh; max-width: 540px; margin: 0 auto; padding: 18px 22px 32px; }
+.onboarding-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.onboarding-back { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; color: #e7e8f2; background: rgba(255,255,255,.06); cursor: pointer; }
+.onboarding-back svg { transform: rotate(180deg); }
+.onboarding-dots { display: flex; gap: 6px; }
+.onboarding-dots i { width: 22px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.14); transition: background .2s; }
+.onboarding-dots i.is-on { background: var(--forma-accent); }
+.onboarding-skip { padding: 8px 2px; color: #9a9fb3; background: transparent; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.onboarding-step { display: flex; flex-direction: column; gap: 10px; padding-top: 34px; }
+.onboarding-step h1 { font-size: clamp(1.9rem, 8.6vw, 2.6rem); }
+.onboarding-step .screen-subtitle { margin-bottom: 14px; }
+.onboarding-options { display: grid; gap: 10px; }
+.onboarding-option { display: grid; gap: 4px; padding: 17px 18px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; color: #f1f2f8; background: rgba(255,255,255,.04); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.onboarding-option strong { font-size: 1rem; }
+.onboarding-option small { color: #8f94a8; font-size: .78rem; }
+.onboarding-option:hover, .onboarding-day:hover { border-color: rgba(196, 240, 109, .4); }
+.onboarding-option.is-selected, .onboarding-day.is-selected { border-color: var(--forma-accent); background: var(--forma-accent-soft); }
+.onboarding-days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.onboarding-day { display: grid; gap: 2px; padding: 20px 0 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; color: #f1f2f8; background: rgba(255,255,255,.04); cursor: pointer; }
+.onboarding-day strong { font-size: 1.7rem; letter-spacing: -.04em; }
+.onboarding-day small { color: #8f94a8; font-size: .72rem; }
+.onboarding-plans { display: grid; gap: 10px; margin-bottom: 14px; }
+.onboarding-plan { display: grid; gap: 4px; padding: 16px 18px; border: 1px solid rgba(163, 146, 255, .22); border-radius: 16px; background: linear-gradient(135deg, rgba(121, 104, 247, .16), rgba(255,255,255,.03)); }
+.onboarding-plan .card-kicker { margin-bottom: 4px; }
+.onboarding-plan strong { color: #fff; font-size: 1.05rem; }
+.onboarding-plan small { color: #a8a5c1; font-size: .76rem; }
+.onboarding-step .full-button { width: 100%; min-height: 50px; }
+.onboarding-note { color: #7f8598; font-size: .72rem; text-align: center; }
+
+/* Inicio: la sesión de hoy va primero. */
+.home-greeting { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: -14px; }
+.home-greeting .eyebrow { margin: 0; }
+.home-greeting .text-button { font-size: .7rem; }
+.home-hero h2 { max-width: 230px; }
+.home-hero .featured-progress { margin-top: -10px; }
+.home-hero .primary-button { min-height: 48px; padding: 0 20px; font-size: .92rem; }
+.home-empty-week { display: grid; gap: 6px; padding: 18px; border: 1px dashed rgba(255,255,255,.14); border-radius: 17px; color: #9a9fb3; background: rgba(255,255,255,.02); font-size: .8rem; line-height: 1.45; }
+.home-empty-week strong { color: #ededf5; font-size: .88rem; }
+.home-setup-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px; border: 1px solid rgba(196, 240, 109, .28); border-radius: 17px; background: var(--forma-accent-soft); }
+.home-setup-card div { display: grid; gap: 3px; }
+.home-setup-card strong { color: #f1f2f8; font-size: .84rem; }
+.home-setup-card small { color: #a9b29c; font-size: .7rem; }
+.home-setup-card .primary-button { flex-shrink: 0; min-height: 38px; font-size: .78rem; }

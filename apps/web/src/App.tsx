@@ -7,6 +7,8 @@ import { SetLogger } from "./SetLogger.js";
 import { bestMarks, fetchMyAthlete, flushPendingMarks, formatKg, joinLeaderboard, LIFTS, liftForDemonstration, publishMark, queueMarks, type Athlete, type AthleteSex, type PendingMark } from "./platform/leaderboard.js";
 const RankingView = lazy(() => import("./RankingView.js").then((module) => ({ default: module.RankingView })));
 import { routineImageFor, routineImages } from "./routineImages.js";
+import { Onboarding } from "./Onboarding.js";
+import { buildStarterPlans, estimateMinutes, historyKey, nextPlanIndex, profileKey, readHistory, readProfile, relativeDay, summarizeWeek, type DeviceSession, type Experience, type Goal, type StoredProfile, type TrainingProfile } from "./firstPlan.js";
 import { ExerciseRepetition, exercisePhotoFor } from "./ExerciseRepetition.js";
 import { demoExercises, demonstrationFor, muscleGroupFor, muscleGroups, type ExerciseCard, type ExerciseEducation, type MuscleGroup } from "./exerciseCatalog.js";
 import { computeProgression, progressionFromXp, type Progression } from "../../../packages/domain/src/progression.js";
@@ -115,6 +117,14 @@ function planMuscleGroup(exerciseIds: string[]): string {
   return "Cuerpo completo";
 }
 
+/** Tarjeta de un plan guardado en el teléfono. */
+function demoPlanCard(demoPlan: DemoPlan): RoutineSummary {
+  return {
+    api: null, demoPlan, name: demoPlan.name, detail: `${demoPlan.exerciseIds.length} ${demoPlan.exerciseIds.length === 1 ? "ejercicio" : "ejercicios"}`,
+    accent: "violet", progress: 0, muscleGroup: planMuscleGroup(demoPlan.exerciseIds), note: "Guardada en este teléfono",
+  };
+}
+
 function readDemoPlans(): DemoPlan[] {
   const value: unknown = JSON.parse(localStorage.getItem(demoPlanKey) ?? "[]");
   if (!Array.isArray(value)) return [];
@@ -182,6 +192,10 @@ export default function App(): ReactElement {
   const [editingRoutine, setEditingRoutine] = useState<ApiRoutine | null>(null);
   const [routineSaving, setRoutineSaving] = useState(false);
   const [selectedRoutine, setSelectedRoutine] = useState<RoutineSummary | null>(null);
+  const [profile, setProfile] = useState<StoredProfile | null>(() => readProfile());
+  const [onboardingOpen, setOnboardingOpen] = useState(() => readProfile() === null);
+  const [deviceHistory, setDeviceHistory] = useState<DeviceSession[]>(() => readHistory());
+  const demoStartedAt = useRef<string | null>(null);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -409,7 +423,7 @@ export default function App(): ReactElement {
     setWorkoutExercises(plannedExercises.length > 0 ? plannedExercises : defaultDemoSession);
     setCurrentExerciseIndex(0);
     setWorkoutName(routine?.name ?? demoRoutines[0]!.name);
-    if (routine?.demoPlan || !realWorkoutEnabled || serverUser === null || localDatabase === null || clientInstanceId === null) { setDemoSetsByExercise({}); setDemoSessionStarted(true); return; }
+    if (routine?.demoPlan || !realWorkoutEnabled || serverUser === null || localDatabase === null || clientInstanceId === null) { setDemoSetsByExercise({}); demoStartedAt.current = new Date().toISOString(); setDemoSessionStarted(true); return; }
     try {
       const timestamp = new Date().toISOString();
       const result = await startOfflineWorkoutSession({ database: localDatabase, ownerId: serverUser.id as UserId, sessionId: crypto.randomUUID() as SessionId, operationId: crypto.randomUUID(), clientInstanceId, createdAt: timestamp, startedAt: timestamp, plan: { name: routine?.name ?? demoRoutines[0]!.name, exercises: plannedExercises } });
@@ -497,6 +511,7 @@ export default function App(): ReactElement {
     if (!realWorkoutEnabled || serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
       const demoSets = Object.entries(demoSetsByExercise).flatMap(([exerciseId, sets]) => sets.map((set) => ({ exerciseId, loadKg: set.loadKg, repetitions: set.repetitions })));
       setDemoSessionStarted(false); setDemoSetsByExercise({});
+      if (demoSets.length > 0) saveDeviceSession(demoSets);
       const rankingNote = await sendWorkoutMarks(demoSets);
       setWorkoutMessage(rankingNote ?? "Sesión finalizada. Registrá series de sentadilla, banca, peso muerto o press militar para entrar al ranking.");
       return;
@@ -510,6 +525,40 @@ export default function App(): ReactElement {
       await refreshSyncAttention();
       void drainPendingOutbox();
     } catch (error) { setWorkoutMessage(toErrorMessage(error, "No se pudo finalizar la sesión.")); }
+  }
+
+  /** Guarda en el teléfono una sesión terminada sin cuenta, para Inicio y Progreso. */
+  function saveDeviceSession(sets: Array<{ exerciseId: string; loadKg: number; repetitions: number }>): void {
+    const finishedAt = new Date().toISOString();
+    const entry = {
+      id: crypto.randomUUID(), ownerId: "device", status: "finished_local", createdAt: demoStartedAt.current ?? finishedAt,
+      startedAt: demoStartedAt.current ?? finishedAt, finishedAt, planName: workoutName,
+      sets: sets.map((set) => ({ id: crypto.randomUUID(), exerciseId: set.exerciseId, loadKg: set.loadKg, repetitions: set.repetitions, createdAt: finishedAt })),
+    } as unknown as DeviceSession;
+    const next = [...readHistory(), entry].slice(-200);
+    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* sin espacio: queda solo en memoria */ }
+    setDeviceHistory(next);
+  }
+
+  /** Guarda las 3 respuestas y reemplaza el plan inicial anterior, si había uno. */
+  function completeOnboarding(goal: Goal, experience: Experience, days: number): void {
+    const previous = profile !== null && "planIds" in profile ? profile.planIds : [];
+    const created = buildStarterPlans(goal, experience, days).map((plan) => ({ id: crypto.randomUUID(), ...plan }));
+    const plans = [...created, ...readDemoPlans().filter((plan) => !previous.includes(plan.id))];
+    const saved: TrainingProfile = { goal, experience, days, planIds: created.map((plan) => plan.id) };
+    try {
+      localStorage.setItem(demoPlanKey, JSON.stringify(plans));
+      localStorage.setItem(profileKey, JSON.stringify(saved));
+    } catch { /* sin espacio: queda solo en memoria */ }
+    setDemoPlans(plans); setProfile(saved); setOnboardingOpen(false); setActiveTab("home"); window.scrollTo({ top: 0 });
+  }
+
+  function skipOnboarding(): void {
+    if (profile === null) {
+      try { localStorage.setItem(profileKey, JSON.stringify({ skipped: true })); } catch { /* idem */ }
+      setProfile({ skipped: true });
+    }
+    setOnboardingOpen(false);
   }
 
   function goToNextExercise(): void {
@@ -587,34 +636,63 @@ export default function App(): ReactElement {
     : demoSetsByExercise[currentWorkoutExercise.id] ?? [];
   const completedSets = activeWorkout?.sets.length
     ?? Object.values(demoSetsByExercise).reduce((total, sets) => total + sets.length, 0);
-  return <div className="app-shell"><div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" /><header className="topbar"><div className="brand-mark" aria-label="FORMA"><span className="brand-symbol">F</span><span>FORMA</span></div><div className="topbar-actions"><span className={`sync-pill ${online ? "is-online" : "is-offline"}`}><span className="sync-dot" aria-hidden="true" />{online ? "Online" : "Offline"}</span><button className="profile-button" type="button" aria-label="Abrir perfil" onClick={() => { supabase?.preload(); setProfileOpen(true); }}>{session?.user.email?.slice(0, 1).toUpperCase() ?? "N"}</button></div></header><main className="app-content">{recoveryOperations.length > 0 ? <SyncRecoveryBanner count={recoveryOperations.length} onOpen={() => setRecoveryOpen(true)} /> : null}{nutritionOpen ? <Suspense fallback={<p className="lazy-loading" role="status">Cargando nutrición…</p>}><NutritionView key={serverUser?.id ?? "demo"} ownerId={serverUser?.id ?? null} onBack={() => setNutritionOpen(false)} /></Suspense> : activeTab === "home" ? <HomeView onStart={() => void startWorkout({ api: null, ...demoRoutines[0]! })} onCreate={() => openRoutineEditor()} onOpenRoutine={openRoutine} onOpenNutrition={() => setNutritionOpen(true)} onOpenRanking={() => { setActiveTab("progress"); setProgressSection("ranking"); window.scrollTo({ top: 0 }); }} hiddenTemplates={hiddenTemplates} /> : null}{activeTab === "routines" ? <RoutinesView demoPlans={demoPlans} hiddenTemplates={hiddenTemplates} onDelete={deleteRoutine} onRestoreTemplates={restoreTemplates} routines={routines} loading={routinesLoading} message={routineMessage} catalogExercises={catalogExercises ?? []} onCreate={() => openRoutineEditor()} onEdit={openRoutineEditor} onOpenRoutine={openRoutine} /> : null}{activeTab === "train" ? <TrainView key={activeWorkout?.id ?? (demoSessionStarted ? "demo-activa" : "sin-sesion")} started={demoSessionStarted || activeWorkout !== null} activeSession={activeWorkout} workoutName={workoutName} currentExercise={currentWorkoutExercise} exerciseDetails={workoutExerciseDetails} nextExercise={workoutExercises[currentExerciseIndex + 1] ?? null} currentExerciseIndex={currentExerciseIndex} totalExercises={workoutExercises.length} exerciseSets={exerciseSets} completedSets={completedSets} message={workoutMessage} onStart={() => void startWorkout()} onCompleteSet={completeSet} onRemoveSet={removeWorkoutSet} onNextExercise={goToNextExercise} onFinish={() => void finishWorkout()} /> : null}{activeTab === "progress" ? <><div className="segmented-control progress-switch" role="group" aria-label="Sección de progreso"><button type="button" className={progressSection === "mine" ? "is-selected" : undefined} aria-pressed={progressSection === "mine"} onClick={() => setProgressSection("mine")}>Mi progreso</button><button type="button" className={progressSection === "ranking" ? "is-selected" : undefined} aria-pressed={progressSection === "ranking"} onClick={() => setProgressSection("ranking")}>Ranking</button></div>{progressSection === "mine" ? <ProgressView sessions={localSessions} /> : <Suspense fallback={<p className="lazy-loading" role="status">Cargando ranking…</p>}><RankingView loadClient={supabase?.client ?? null} signedIn={session !== null} athlete={athlete} online={online} refreshKey={rankingRefresh} onCreateAccount={() => { setAccountMode("signup"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onSignIn={() => { setAccountMode("signin"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onJoin={joinRanking} onPublish={publishRankingMark} /></Suspense>}</> : null}{activeTab === "exercises" ? <ExercisesView query={exerciseQuery} onQueryChange={setExerciseQuery} exercises={filteredExercises} loading={catalogLoading} message={catalogMessage} source={catalogExercises === null ? "demo" : "api"} /> : null}</main><nav className="bottom-nav" aria-label="Navegación principal">{tabs.map((tab) => <button className={`nav-item ${activeTab === tab.id ? "is-active" : ""} ${tab.id === "train" ? "train-nav-item" : ""}`} type="button" key={tab.id} onClick={() => { setNutritionOpen(false); setActiveTab(tab.id); }}><span className={tab.id === "train" ? "train-nav-icon" : "nav-icon"}><Icon name={tab.icon} size={tab.id === "train" ? 21 : 19} /></span><span>{tab.label}</span></button>)}</nav>{profileOpen ? <ProfileDrawer session={session} serverUser={serverUser} authLoading={authLoading} authBusy={authBusy} authMessage={authMessage} serverIdentityLoading={serverIdentityLoading} serverIdentityMessage={serverIdentityMessage} email={email} password={password} supabaseConfigured={supabase !== null} online={online} mode={accountMode} signUpName={signUpName} signUpSex={signUpSex} athlete={athlete} onModeChange={(mode) => { setAccountMode(mode); setAuthMessage(null); }} onSignUpNameChange={setSignUpName} onSignUpSexChange={setSignUpSex} onOpenRanking={() => { setProfileOpen(false); setNutritionOpen(false); setActiveTab("progress"); setProgressSection("ranking"); }} onClose={() => setProfileOpen(false)} onSubmit={(event) => void handleSubmit(event)} onEmailChange={setEmail} onPasswordChange={setPassword} onSignOut={() => void handleSignOut()} /> : null}{selectedRoutine ? <RoutineDetail routine={selectedRoutine} catalogExercises={catalogExercises ?? []} onClose={() => setSelectedRoutine(null)} onStart={() => { setSelectedRoutine(null); void startWorkout(selectedRoutine); }} onEdit={selectedRoutine.demoPlan ? () => { setSelectedRoutine(null); openRoutineEditor(null, selectedRoutine.demoPlan); } : selectedRoutineForEdit === undefined || selectedRoutineForEdit === null ? undefined : () => { setSelectedRoutine(null); openRoutineEditor(selectedRoutineForEdit); }} /> : null}{routineEditorOpen ? <RoutineEditor mode={demoEditor ? "demo" : editingRoutine === null ? "create" : "edit"} initialName={editingDemoPlan?.name ?? editingRoutine?.name ?? ""} initialDescription={editingDemoPlan?.description ?? editingRoutine?.description ?? ""} initialExerciseIds={editingDemoPlan?.exerciseIds ?? editingRoutine?.exercises.filter((item) => item.status === "active").sort((a, b) => a.position - b.position).map((item) => item.exerciseId) ?? []} message={routineMessage} exercises={demoEditor ? demoWorkoutExercises.map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.muscle })) : (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.targetMuscles.join(", ") || exercise.description || "Ejercicio oficial" }))} saving={routineSaving} online={online} onClose={() => setRoutineEditorOpen(false)} onSave={(name, description, exerciseIds) => void saveRoutine(name, description, exerciseIds)} /> : null}{recoveryOpen ? <SyncRecoveryDetails operations={recoveryOperations} onClose={() => setRecoveryOpen(false)} /> : null}</div>;
+  return <div className="app-shell"><div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" /><header className="topbar"><div className="brand-mark" aria-label="FORMA"><span className="brand-symbol">F</span><span>FORMA</span></div><div className="topbar-actions"><span className={`sync-pill ${online ? "is-online" : "is-offline"}`}><span className="sync-dot" aria-hidden="true" />{online ? "Online" : "Offline"}</span><button className="profile-button" type="button" aria-label="Abrir perfil" onClick={() => { supabase?.preload(); setProfileOpen(true); }}>{session?.user.email?.slice(0, 1).toUpperCase() ?? "N"}</button></div></header><main className="app-content">{recoveryOperations.length > 0 ? <SyncRecoveryBanner count={recoveryOperations.length} onOpen={() => setRecoveryOpen(true)} /> : null}{nutritionOpen ? <Suspense fallback={<p className="lazy-loading" role="status">Cargando nutrición…</p>}><NutritionView key={serverUser?.id ?? "demo"} ownerId={serverUser?.id ?? null} onBack={() => setNutritionOpen(false)} /></Suspense> : activeTab === "home" ? <HomeView profile={profile} demoPlans={demoPlans} sessions={localSessions ?? deviceHistory} history={deviceHistory} onStart={(routine) => void startWorkout(routine)} onSetup={() => setOnboardingOpen(true)} onOpenProgress={() => { setActiveTab("progress"); setProgressSection("mine"); window.scrollTo({ top: 0 }); }} onCreate={() => openRoutineEditor()} onOpenRoutine={openRoutine} onOpenNutrition={() => setNutritionOpen(true)} onOpenRanking={() => { setActiveTab("progress"); setProgressSection("ranking"); window.scrollTo({ top: 0 }); }} hiddenTemplates={hiddenTemplates} /> : null}{activeTab === "routines" ? <RoutinesView demoPlans={demoPlans} hiddenTemplates={hiddenTemplates} onDelete={deleteRoutine} onRestoreTemplates={restoreTemplates} routines={routines} loading={routinesLoading} message={routineMessage} catalogExercises={catalogExercises ?? []} onCreate={() => openRoutineEditor()} onEdit={openRoutineEditor} onOpenRoutine={openRoutine} /> : null}{activeTab === "train" ? <TrainView key={activeWorkout?.id ?? (demoSessionStarted ? "demo-activa" : "sin-sesion")} started={demoSessionStarted || activeWorkout !== null} activeSession={activeWorkout} workoutName={workoutName} currentExercise={currentWorkoutExercise} exerciseDetails={workoutExerciseDetails} nextExercise={workoutExercises[currentExerciseIndex + 1] ?? null} currentExerciseIndex={currentExerciseIndex} totalExercises={workoutExercises.length} exerciseSets={exerciseSets} completedSets={completedSets} message={workoutMessage} onStart={() => void startWorkout()} onCompleteSet={completeSet} onRemoveSet={removeWorkoutSet} onNextExercise={goToNextExercise} onFinish={() => void finishWorkout()} /> : null}{activeTab === "progress" ? <><div className="segmented-control progress-switch" role="group" aria-label="Sección de progreso"><button type="button" className={progressSection === "mine" ? "is-selected" : undefined} aria-pressed={progressSection === "mine"} onClick={() => setProgressSection("mine")}>Mi progreso</button><button type="button" className={progressSection === "ranking" ? "is-selected" : undefined} aria-pressed={progressSection === "ranking"} onClick={() => setProgressSection("ranking")}>Ranking</button></div>{progressSection === "mine" ? <ProgressView sessions={localSessions ?? deviceHistory} /> : <Suspense fallback={<p className="lazy-loading" role="status">Cargando ranking…</p>}><RankingView loadClient={supabase?.client ?? null} signedIn={session !== null} athlete={athlete} online={online} refreshKey={rankingRefresh} onCreateAccount={() => { setAccountMode("signup"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onSignIn={() => { setAccountMode("signin"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onJoin={joinRanking} onPublish={publishRankingMark} /></Suspense>}</> : null}{activeTab === "exercises" ? <ExercisesView query={exerciseQuery} onQueryChange={setExerciseQuery} exercises={filteredExercises} loading={catalogLoading} message={catalogMessage} source={catalogExercises === null ? "demo" : "api"} /> : null}</main>{onboardingOpen ? <Onboarding initial={profile !== null && "goal" in profile ? profile : null} onDone={completeOnboarding} onSkip={skipOnboarding} /> : null}<nav className="bottom-nav" aria-label="Navegación principal">{tabs.map((tab) => <button className={`nav-item ${activeTab === tab.id ? "is-active" : ""} ${tab.id === "train" ? "train-nav-item" : ""}`} type="button" key={tab.id} onClick={() => { setNutritionOpen(false); setActiveTab(tab.id); }}><span className={tab.id === "train" ? "train-nav-icon" : "nav-icon"}><Icon name={tab.icon} size={tab.id === "train" ? 21 : 19} /></span><span>{tab.label}</span></button>)}</nav>{profileOpen ? <ProfileDrawer session={session} serverUser={serverUser} authLoading={authLoading} authBusy={authBusy} authMessage={authMessage} serverIdentityLoading={serverIdentityLoading} serverIdentityMessage={serverIdentityMessage} email={email} password={password} supabaseConfigured={supabase !== null} online={online} mode={accountMode} signUpName={signUpName} signUpSex={signUpSex} athlete={athlete} onModeChange={(mode) => { setAccountMode(mode); setAuthMessage(null); }} onSignUpNameChange={setSignUpName} onSignUpSexChange={setSignUpSex} onOpenRanking={() => { setProfileOpen(false); setNutritionOpen(false); setActiveTab("progress"); setProgressSection("ranking"); }} onClose={() => setProfileOpen(false)} onSubmit={(event) => void handleSubmit(event)} onEmailChange={setEmail} onPasswordChange={setPassword} onSignOut={() => void handleSignOut()} /> : null}{selectedRoutine ? <RoutineDetail routine={selectedRoutine} catalogExercises={catalogExercises ?? []} onClose={() => setSelectedRoutine(null)} onStart={() => { setSelectedRoutine(null); void startWorkout(selectedRoutine); }} onEdit={selectedRoutine.demoPlan ? () => { setSelectedRoutine(null); openRoutineEditor(null, selectedRoutine.demoPlan); } : selectedRoutineForEdit === undefined || selectedRoutineForEdit === null ? undefined : () => { setSelectedRoutine(null); openRoutineEditor(selectedRoutineForEdit); }} /> : null}{routineEditorOpen ? <RoutineEditor mode={demoEditor ? "demo" : editingRoutine === null ? "create" : "edit"} initialName={editingDemoPlan?.name ?? editingRoutine?.name ?? ""} initialDescription={editingDemoPlan?.description ?? editingRoutine?.description ?? ""} initialExerciseIds={editingDemoPlan?.exerciseIds ?? editingRoutine?.exercises.filter((item) => item.status === "active").sort((a, b) => a.position - b.position).map((item) => item.exerciseId) ?? []} message={routineMessage} exercises={demoEditor ? demoWorkoutExercises.map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.muscle })) : (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.targetMuscles.join(", ") || exercise.description || "Ejercicio oficial" }))} saving={routineSaving} online={online} onClose={() => setRoutineEditorOpen(false)} onSave={(name, description, exerciseIds) => void saveRoutine(name, description, exerciseIds)} /> : null}{recoveryOpen ? <SyncRecoveryDetails operations={recoveryOperations} onClose={() => setRecoveryOpen(false)} /> : null}</div>;
 }
 
-function HomeView({ onStart, onCreate, onOpenRoutine, onOpenNutrition, onOpenRanking, hiddenTemplates }: { onStart: () => void; onCreate: () => void; onOpenRoutine: (routine: RoutineSummary) => void; onOpenNutrition: () => void; onOpenRanking: () => void; hiddenTemplates: string[] }): ReactElement {
+type HomeProps = {
+  profile: StoredProfile | null; demoPlans: DemoPlan[]; sessions: WorkoutSession[]; history: DeviceSession[]; hiddenTemplates: string[];
+  onStart: (routine: RoutineSummary) => void; onSetup: () => void; onOpenProgress: () => void; onCreate: () => void;
+  onOpenRoutine: (routine: RoutineSummary) => void; onOpenNutrition: () => void; onOpenRanking: () => void;
+};
+
+function HomeView({ profile, demoPlans, sessions, history, hiddenTemplates, onStart, onSetup, onOpenProgress, onCreate, onOpenRoutine, onOpenNutrition, onOpenRanking }: HomeProps): ReactElement {
+  const configured = profile !== null && "goal" in profile ? profile : null;
+  const starter = configured ? configured.planIds.flatMap((id) => demoPlans.filter((plan) => plan.id === id)) : [];
+  const plans = (starter.length > 0 ? starter : demoPlans).map(demoPlanCard);
+  const templates = demoRoutines.filter((routine) => !hiddenTemplates.includes(routine.name)).map((routine) => ({ api: null, ...routine }));
+  const nextIndex = nextPlanIndex(plans.map((plan) => plan.name), history);
+  const today: RoutineSummary | undefined = plans[nextIndex] ?? templates[0];
+  const week = summarizeWeek(sessions);
+  const streak = computeProgression(sessions).activeWeeksStreak;
+  const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+  const kicker = starter.length > 0 ? "HOY TE TOCA" : plans.length > 0 ? "TU PRÓXIMA SESIÓN" : "PLANTILLA PARA EMPEZAR";
+  const exerciseCount = today?.demoPlan?.exerciseIds.length ?? Number.parseInt(today?.detail ?? "", 10);
+  const minutes = today?.demoPlan ? `~${estimateMinutes(exerciseCount)} min` : today?.detail.split("·")[1]?.trim();
+  const photo = today ? routineImageFor(today) : undefined;
+  const focus = today ? (/pierna/i.test(today.muscleGroup) ? "PIERNAS" : /completo/i.test(today.muscleGroup) ? "CUERPO COMPLETO" : "TORSO") : "";
+  const [first, ...rest] = (today?.name ?? "").split(" · ");
   return <div className="screen-stack">
-    <section className="welcome-block">
-      <div><p className="eyebrow">MI ENTRENAMIENTO</p><h1>Entrená con intención.</h1><p className="screen-subtitle">Una sesión consistente vale más que una sesión perfecta.</p></div>
-      <span className="home-status"><span className="status-check"><Icon name="check" size={12} /></span> Listo</span>
+    <section className="home-greeting">
+      <p className="eyebrow">MI ENTRENAMIENTO</p>
+      {configured ? <button className="text-button" type="button" onClick={onSetup}>Ajustar mi plan <Icon name="chevron" size={14} /></button> : null}
     </section>
-    <section className="featured-workout">
+    {today ? <section className="featured-workout home-hero">
       <div className="featured-glow" aria-hidden="true" />
-      <div className="featured-copy"><span className="card-kicker">PRÓXIMO ENTRENAMIENTO</span><h2>Piernas <span>·</span> Fuerza</h2><p><Icon name="clock" size={15} /> 6 ejercicios <span className="bullet">•</span> 52 min</p><div className="featured-progress"><span><i style={{ width: "72%" }} /></span><small>72% de la semana completada</small></div><button className="primary-button" type="button" onClick={onStart}>Comenzar sesión <Icon name="arrow" size={17} /></button></div>
-      <div className="muscle-orb has-photo" role="img" aria-label="Entrenamiento de piernas"><img className="orb-photo" src={routineImages.legs.thumb} alt="" width={360} height={360} decoding="async" /><div className="orb-ring orb-ring-one" aria-hidden="true" /><span className="orb-caption" aria-hidden="true">FOCUS <b>LEGS</b></span></div>
+      <div className="featured-copy">
+        <span className="card-kicker">{kicker}</span>
+        <h2>{first}{rest.length > 0 ? <><br /><span>{rest.join(" · ")}</span></> : null}</h2>
+        <p><Icon name="clock" size={15} /> {exerciseCount} ejercicios{minutes ? <> <span className="bullet">•</span> {minutes}</> : null}</p>
+        {configured ? <div className="featured-progress"><span><i style={{ width: `${Math.min(100, Math.round((week.sessions / configured.days) * 100))}%` }} /></span><small>{week.sessions} de {configured.days} sesiones esta semana</small></div> : null}
+        <button className="primary-button" type="button" onClick={() => onStart(today)}>Empezar sesión <Icon name="arrow" size={17} /></button>
+      </div>
+      {photo ? <div className="muscle-orb has-photo" role="img" aria-label={`Entrenamiento: ${today.name}`}><img className="orb-photo" src={photo.thumb} alt="" width={360} height={360} decoding="async" /><div className="orb-ring orb-ring-one" aria-hidden="true" /><span className="orb-caption" aria-hidden="true"><b>{focus}</b></span></div> : null}
+    </section> : null}
+    {configured === null ? <section className="home-setup-card"><div><strong>Armá tu plan en 3 preguntas</strong><small>Objetivo, experiencia y días por semana.</small></div><button className="primary-button" type="button" onClick={onSetup}>Empezar</button></section> : null}
+    {week.last ? <section className="quick-start-row"><div><span className="card-kicker">ÚLTIMA SESIÓN</span><strong>{week.last.planName ?? "Sesión registrada"}</strong><small>Completada {relativeDay(week.last.finishedAt)} · {week.last.sets} {week.last.sets === 1 ? "serie" : "series"}</small></div><button className="ghost-button" type="button" onClick={onOpenProgress}>Ver progreso <Icon name="chevron" size={15} /></button></section> : null}
+    <section><div className="section-heading"><div><p className="eyebrow">RESUMEN</p><h2>Tu semana</h2></div>{week.total > 0 ? <button className="text-button" type="button" onClick={onOpenProgress}>Ver todo <Icon name="chevron" size={15} /></button> : null}</div>
+      {week.total === 0
+        ? <div className="home-empty-week"><strong>Todavía no registraste sesiones.</strong>Cuando termines la primera, acá vas a ver cuántas hiciste esta semana, los kilos que moviste y tu racha.</div>
+        : <div className="metric-grid"><MetricCard label="Sesiones" value={String(week.sessions)} detail={configured ? `de ${configured.days} esta semana` : "esta semana"} accent="violet" /><MetricCard label="Volumen" value={number.format(week.volumeKg)} detail="kg esta semana" accent="blue" /><MetricCard label="Racha" value={String(streak)} detail={streak === 1 ? "semana seguida" : "semanas seguidas"} accent="orange" /></div>}
     </section>
-    <section className="quick-start-row"><div><span className="card-kicker">ÚLTIMA SESIÓN</span><strong>Torso · Hipertrofia</strong><small>Completada ayer · 48 min</small></div><button className="ghost-button" type="button" onClick={() => onOpenRoutine({ api: null, ...demoRoutines[1]! })}>Ver rutina <Icon name="chevron" size={15} /></button></section>
-    <section><div className="section-heading"><div><p className="eyebrow">RESUMEN</p><h2>Tu semana</h2></div><button className="text-button" type="button">Ver todo <Icon name="chevron" size={15} /></button></div><div className="metric-grid"><MetricCard label="Sesiones" value="4" detail="+1 esta semana" accent="violet" /><MetricCard label="Volumen" value="12.480" detail="kg movidos" accent="blue" /><MetricCard label="Racha" value="12" detail="días seguidos" accent="orange" /></div></section>
     <button className="ranking-teaser" type="button" onClick={onOpenRanking}><span className="ranking-teaser-photos" aria-hidden="true">{(["squat", "bench", "conventional", "ohp"] as const).map((key) => <img key={key} src={exercisePhotoFor(key)} alt="" width={240} height={240} loading="lazy" />)}</span><span className="ranking-teaser-copy"><strong>Ranking de pesos pesados</strong><small>Sentadilla, banca, peso muerto y press militar. ¿Dónde estás vos?</small></span><Icon name="chevron" size={18} /></button>
     <section className="nutrition-preview-card"><div><p className="eyebrow">NUTRICIÓN</p><h2>También cuenta lo que comés.</h2><p>Definí tus metas y llevá un registro simple de tus macros.</p></div><button className="secondary-button" type="button" onClick={onOpenNutrition}>Ver mi nutrición <Icon name="arrow" size={16} /></button></section>
-    <section><div className="section-heading"><div><p className="eyebrow">TUS RUTINAS</p><h2>Seguí progresando</h2></div><button className="icon-button" type="button" aria-label="Agregar rutina" onClick={onCreate}><Icon name="plus" size={18} /></button></div><div className="routine-preview-list">{demoRoutines.filter((routine) => !hiddenTemplates.includes(routine.name)).slice(0, 2).map((routine) => <RoutinePreview key={routine.name} routine={routine} onOpen={() => onOpenRoutine({ api: null, ...routine })} />)}</div></section>
+    <section><div className="section-heading"><div><p className="eyebrow">TUS RUTINAS</p><h2>{plans.length > 0 ? "Tu plan" : "Para empezar"}</h2></div><button className="icon-button" type="button" aria-label="Agregar rutina" onClick={onCreate}><Icon name="plus" size={18} /></button></div><div className="routine-preview-list">{(plans.length > 0 ? plans : templates).slice(0, 3).map((routine) => <RoutinePreview key={routine.demoPlan?.id ?? routine.name} routine={routine} onOpen={() => onOpenRoutine(routine)} />)}</div></section>
   </div>;
 }
 
 function RoutinesView({ demoPlans, hiddenTemplates, onDelete, onRestoreTemplates, routines, loading, message, catalogExercises, onCreate, onEdit, onOpenRoutine }: { demoPlans: DemoPlan[]; hiddenTemplates: string[]; onDelete: (routine: RoutineSummary) => void; onRestoreTemplates: () => void; routines: ApiRoutine[] | null; loading: boolean; message: string | null; catalogExercises: ApiExercise[]; onCreate: () => void; onEdit: (routine: ApiRoutine) => void; onOpenRoutine: (routine: RoutineSummary) => void }): ReactElement {
   const real = routines !== null;
-  const localCards: RoutineSummary[] = demoPlans.map((demoPlan) => ({
-    api: null, demoPlan, name: demoPlan.name, detail: `${demoPlan.exerciseIds.length} ${demoPlan.exerciseIds.length === 1 ? "ejercicio" : "ejercicios"}`,
-    accent: "violet", progress: 0, muscleGroup: planMuscleGroup(demoPlan.exerciseIds), note: "Guardada en este teléfono",
-  }));
+  const localCards: RoutineSummary[] = demoPlans.map(demoPlanCard);
   const cards: RoutineSummary[] = [...localCards, ...(real ? routines.map((api, index) => ({ api, name: api.name, detail: `${api.exercises.length} ejercicios · revisión ${api.revision}`, accent: (["violet", "blue", "green", "orange"] as RoutineAccent[])[index % 4] ?? "violet", progress: 0, muscleGroup: "Plan personal", note: "Estructura lista para entrenar" })) : demoRoutines.filter((demo) => !hiddenTemplates.includes(demo.name)).map((demo) => ({ api: null, ...demo })))];
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
@@ -940,7 +1018,7 @@ function SyncRecoveryDetails({ operations, onClose }: { operations: SyncOperatio
 }
 
 
-function RoutinePreview({ routine, onOpen }: { routine: (typeof demoRoutines)[number]; onOpen: () => void }): ReactElement { return <button className={`routine-preview routine-preview-${routine.accent}`} type="button" onClick={onOpen}>{routineImageFor(routine) ? <img className="routine-preview-photo" src={routineImageFor(routine)!.thumb} alt="" width={360} height={360} loading="lazy" decoding="async" /> : <span className="routine-preview-icon"><Icon name="bolt" size={18} /></span>}<span><strong>{routine.name}</strong><small>{routine.detail}</small></span><Icon name="chevron" size={17} /></button>; }
+function RoutinePreview({ routine, onOpen }: { routine: RoutineSummary; onOpen: () => void }): ReactElement { return <button className={`routine-preview routine-preview-${routine.accent}`} type="button" onClick={onOpen}>{routineImageFor(routine) ? <img className="routine-preview-photo" src={routineImageFor(routine)!.thumb} alt="" width={360} height={360} loading="lazy" decoding="async" /> : <span className="routine-preview-icon"><Icon name="bolt" size={18} /></span>}<span><strong>{routine.name}</strong><small>{routine.detail}</small></span><Icon name="chevron" size={17} /></button>; }
 function ProgressView({ sessions }: { sessions: WorkoutSession[] | null }): ReactElement {
   const demo = sessions === null;
   const finished = sessions?.filter((session) => session.status === "finished_local" || session.status === "finished_confirmed") ?? [];

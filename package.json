@@ -9,7 +9,8 @@
     "start:api": "node dist/apps/api/src/main.js",
     "dev:web": "vite --config apps/web/vite.config.ts",
     "preview:web": "vite preview --config apps/web/vite.config.ts",
-    "test": "npm run build && node --test dist/apps/api/test/*.test.js dist/apps/web/test/*.test.js dist/packages/domain/test/*.test.js dist/packages/sync/test/*.test.js"
+    "test": "npm run build && node --test dist/apps/api/test/*.test.js dist/apps/web/test/*.test.js dist/packages/domain/test/*.test.js dist/packages/sync/test/*.test.js",
+    "test:nutrition": "node --test packages/domain/test/nutrition-engine.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",

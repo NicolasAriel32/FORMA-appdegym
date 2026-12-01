@@ -61,7 +61,14 @@ function numberFrom(form: FormData, key: string): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-export function NutritionView({ ownerId, onBack }: { ownerId: string | null; onBack: () => void }): ReactElement {
+type NutritionViewProps = { ownerId: string | null; onBack: () => void };
+
+export function NutritionView(props: NutritionViewProps): ReactElement {
+  // Reset all local state on account changes; never retain the previous owner's entries.
+  return <NutritionViewContent key={props.ownerId === null ? "demo" : "owner:" + props.ownerId} {...props} />;
+}
+
+function NutritionViewContent({ ownerId, onBack }: NutritionViewProps): ReactElement {
   const storageKey = "forma.nutrition.v1." + (ownerId ?? "demo");
   const [data, setData] = useState<NutritionData>(() => readNutritionData(storageKey));
   const [editor, setEditor] = useState<"food" | "goals" | "calculator" | null>(null);

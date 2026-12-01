@@ -31,3 +31,7 @@ function runTests(api, assert) {
   return cases.map(([name,fn])=>{fn();return name;});
 }
 test("nutrition engine and vision contract: 20 cases",()=>{const passed=runTests(api,assert.ok);assert.equal(passed.length,20);});
+
+ test("prompt: no muestra un enum unido con barras ni un peso de ejemplo",()=>{const messages=api.buildVisionMessages([{id:"rice",name:"Arroz"}]); const prompt=messages.map(m=>m.content).join("\n"); assert.ok(!prompt.includes("oil|butter"));assert.ok(!prompt.includes('"grams":100'));assert.ok(prompt.includes("Máximo 3"));});
+ test("rechaza un JSON truncado con preguntas repetidas",()=>assert.throws(()=>api.parseVisionResult('{"status":"ok","items":[],"questions":[',["rice"])));
+ test("rechaza un kind que contiene toda la lista de opciones",()=>assert.throws(()=>api.parseVisionResult({status:"ok",items:[],questions:[{kind:"oil|butter",text:"¿Aceite?"}],unknown_foods:["pollo"]},["rice"])));

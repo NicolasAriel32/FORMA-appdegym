@@ -1,13 +1,14 @@
 {
   "counts": {
-    "rows": 177,
-    "unique": 177,
-    "withMeasures": 174,
+    "rows": 180,
+    "unique": 180,
+    "withMeasures": 177,
     "flags": {
-      "provisional": 148,
+      "provisional": 151,
       "missing_nutrient": 2,
       "atwater_review": 27
-    }
+    },
+    "needsFdcCheck": 3
   },
   "flagged": [
     {
@@ -154,6 +155,29 @@
       "id": "black_tea",
       "flag": "atwater_review",
       "delta": 0.2
+    }
+  ],
+  "needs_fdc_check": [
+    "sunflower_oil",
+    "dulce_de_leche",
+    "bread_crumbs"
+  ],
+  "pending_foods": [
+    {
+      "name": "Mate (infusión de yerba)",
+      "reason": "USDA no tiene una ficha de referencia para yerba mate preparada; solo productos de marca con valores muy distintos. Prácticamente sin calorías si es amargo. Buscar en ARGENFOODS. Mientras tanto la IA lo informa en unknown_foods y no suma calorías."
+    },
+    {
+      "name": "Milanesa de carne o de pollo",
+      "reason": "Plato compuesto: necesita una receta pesada (carne, huevo, pan rallado y aceite absorbido según fritura u horno). No se inventan proporciones."
+    },
+    {
+      "name": "Empanadas",
+      "reason": "Plato compuesto: necesita receta por relleno (carne, pollo, jamón y queso, humita) y por cocción (frita u horno)."
+    },
+    {
+      "name": "Facturas",
+      "reason": "La medialuna de manteca queda cubierta por el croissant de USDA; las demás facturas necesitan fuente local o etiqueta."
     }
   ],
   "source_blobs": {

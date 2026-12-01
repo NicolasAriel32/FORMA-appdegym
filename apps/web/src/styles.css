@@ -349,6 +349,7 @@ html:has(.exercise-details[open]) { overflow: hidden; }
 .exercise-repetition[data-demonstration="pushdown"] { --muscle-zoom: 1.08; }
 .exercise-repetition[data-demonstration="lunge"] { --muscle-zoom: 1.1; }
 .exercise-repetition[data-demonstration="legext"] { --muscle-zoom: 1.12; }
+.exercise-repetition[data-demonstration="sissy"] { --muscle-zoom: 1.1; }
 .exercise-repetition[data-demonstration="legcurl"] { --muscle-zoom: 1.1; }
 .exercise-repetition[data-demonstration="hipthrust"] { --muscle-zoom: 1.1; }
 .exercise-repetition[data-demonstration="dbrow"] { --muscle-zoom: 1.1; }
@@ -376,6 +377,7 @@ html:has(.exercise-details[open]) { overflow: hidden; }
 .glow-hipthrust { --glow-x: 47%; --glow-y: 68%; --glow-size: 20%; }
 .glow-legcurl { --glow-x: 52%; --glow-y: 50%; --glow-size: 22%; }
 .glow-legext { --glow-x: 48%; --glow-y: 60%; --glow-size: 22%; }
+.glow-sissy { --glow-x: 53%; --glow-y: 50%; --glow-size: 22%; }
 .glow-lunge { --glow-x: 50%; --glow-y: 56%; --glow-size: 26%; }
 .glow-pushdown { --glow-x: 37%; --glow-y: 36%; --glow-size: 22%; }
 .glow-pecdeck { --glow-x: 50%; --glow-y: 34%; --glow-size: 24%; }

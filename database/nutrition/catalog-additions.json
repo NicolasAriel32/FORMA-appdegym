@@ -1,0 +1,82 @@
+{
+  "note": "Alimentos agregados a mano sobre el catálogo base. Valores de USDA SR Legacy leídos en sitios que replican la ficha de FDC, porque fdc.nal.usda.gov no era accesible desde el entorno de trabajo. Cada uno queda con needs_fdc_check hasta confirmarlo en la ficha oficial.",
+  "retrieved": "2026-12-01",
+  "foods": [
+    {
+      "id": "sunflower_oil",
+      "name": "Aceite de girasol",
+      "state": "listo",
+      "category": "fats-oils",
+      "per100g": { "kcal": 884, "protein": 0, "carbs": 0, "fat": 100, "fiber": 0 },
+      "measures": [
+        { "label": "1 cucharada", "label_en": "1 tbsp", "grams": 13.6 },
+        { "label": "1 cucharadita", "label_en": "1 tsp", "grams": 4.5 },
+        { "label": "1 taza", "label_en": "1 cup", "grams": 218 }
+      ],
+      "source": {
+        "provider": "USDA FDC SR Legacy, valores leídos en getfoodfacts.com y foodstruct.com",
+        "fdc_id": "171025",
+        "description": "Oil, sunflower, linoleic, (approx. 65%)",
+        "release": "FoodData Central SR Legacy 2018-04",
+        "retrieved": "2026-12-01",
+        "url": "https://fdc.nal.usda.gov/food-details/171025/nutrients",
+        "mirrors": ["https://getfoodfacts.com/food/oil-sunflower-linoleic-approx-65-171025", "https://foodstruct.com/food/oil-sunflower-linoleic-approx.65percent"],
+        "energy_source": "energy"
+      },
+      "review": { "flag": "provisional", "needs_fdc_check": true, "argenfoods": "not_verified", "note": "Todas las variedades de aceite de girasol de USDA tienen 884 kcal y 100 g de grasa cada 100 g; cambia solo el perfil de ácidos grasos." }
+    },
+    {
+      "id": "dulce_de_leche",
+      "name": "Dulce de leche",
+      "state": "listo",
+      "category": "sweets-desserts",
+      "per100g": { "kcal": 315, "protein": 6.84, "carbs": 55.35, "fat": 7.35, "fiber": 0 },
+      "measures": [
+        { "label": "1 cucharada", "label_en": "1 tbsp", "grams": 19 }
+      ],
+      "source": {
+        "provider": "USDA FDC SR Legacy, valores leídos en foodstruct.com y happyforks.com",
+        "fdc_id": "173461",
+        "description": "Dulce de Leche",
+        "release": "FoodData Central SR Legacy 2018-04",
+        "retrieved": "2026-12-01",
+        "url": "https://fdc.nal.usda.gov/food-details/173461/nutrients",
+        "mirrors": ["https://foodstruct.com/food/dulce-de-leche", "https://happyforks.com/food/dulce-de-leche/3949", "https://www.nutritionvalue.org/Dulce_de_Leche_nutritional_value.html"],
+        "energy_source": "energy"
+      },
+      "review": { "flag": "provisional", "needs_fdc_check": true, "argenfoods": "not_verified", "note": "Las marcas argentinas varían; para un producto envasado conviene la etiqueta (Open Food Facts en una fase posterior)." }
+    },
+    {
+      "id": "bread_crumbs",
+      "name": "Pan rallado",
+      "state": "seco",
+      "category": "bread-bakery",
+      "per100g": { "kcal": 395, "protein": 13.35, "carbs": 71.98, "fat": 5.3, "fiber": 4.5 },
+      "measures": [
+        { "label": "1 taza", "label_en": "1 cup", "grams": 108 },
+        { "label": "1 onza (28 g)", "label_en": "1 oz", "grams": 28.35 }
+      ],
+      "source": {
+        "provider": "USDA SR Legacy (NDB 18079), valores leídos en fatsecret.com, happyforks.com y nutrientnorms",
+        "fdc_id": null,
+        "ndb_number": "18079",
+        "description": "Bread, crumbs, dry, grated, plain",
+        "release": "FoodData Central SR Legacy 2018-04",
+        "retrieved": "2026-12-01",
+        "url": "https://fdc.nal.usda.gov/",
+        "mirrors": ["https://foods.fatsecret.com/calories-nutrition/usda/bread-crumbs", "https://happyforks.com/food/bread-crumbs/2448", "https://nutrientnorms.pages.dev/fiber/bread-crumbs-dry-grated-plain/"],
+        "energy_source": "energy"
+      },
+      "review": { "flag": "provisional", "needs_fdc_check": true, "argenfoods": "not_verified", "note": "Falta anotar el fdc_id: buscar NDB 18079 en FoodData Central. Es ingrediente de la milanesa (receta pendiente)." }
+    }
+  ],
+  "renames": {
+    "croissant": "Medialuna de manteca (croissant)"
+  },
+  "pending": [
+    { "name": "Mate (infusión de yerba)", "reason": "USDA no tiene una ficha de referencia para yerba mate preparada; solo productos de marca con valores muy distintos. Prácticamente sin calorías si es amargo. Buscar en ARGENFOODS. Mientras tanto la IA lo informa en unknown_foods y no suma calorías." },
+    { "name": "Milanesa de carne o de pollo", "reason": "Plato compuesto: necesita una receta pesada (carne, huevo, pan rallado y aceite absorbido según fritura u horno). No se inventan proporciones." },
+    { "name": "Empanadas", "reason": "Plato compuesto: necesita receta por relleno (carne, pollo, jamón y queso, humita) y por cocción (frita u horno)." },
+    { "name": "Facturas", "reason": "La medialuna de manteca queda cubierta por el croissant de USDA; las demás facturas necesitan fuente local o etiqueta." }
+  ]
+}

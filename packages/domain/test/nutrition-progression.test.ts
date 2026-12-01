@@ -81,3 +81,7 @@ test("los umbrales de nivel se respetan y Diamante es el tope", () => {
   assert.equal(top.nextLevel, null);
   assert.equal(top.progressPercent, 100);
 });
+
+ test("no calcula metas automáticas para menores de 18 años", () => {
+  for (const goal of ["lose", "maintain", "gain"] as const) assert.throws(() => estimateMacroTargets({ ...base, ageYears: 17, goal }), BodyProfileError);
+});

@@ -1,0 +1,187 @@
+{
+  "counts": {
+    "rows": 180,
+    "unique": 180,
+    "withMeasures": 177,
+    "flags": {
+      "provisional": 151,
+      "missing_nutrient": 2,
+      "atwater_review": 27
+    },
+    "needsFdcCheck": 3
+  },
+  "flagged": [
+    {
+      "id": "chicken_thigh_raw",
+      "flag": "missing_nutrient",
+      "delta": null
+    },
+    {
+      "id": "shrimp",
+      "flag": "missing_nutrient",
+      "delta": null
+    },
+    {
+      "id": "butternut_squash_cooked",
+      "flag": "atwater_review",
+      "delta": 0.1593
+    },
+    {
+      "id": "pumpkin",
+      "flag": "atwater_review",
+      "delta": 0.1885
+    },
+    {
+      "id": "tomato",
+      "flag": "atwater_review",
+      "delta": 0.16
+    },
+    {
+      "id": "lettuce",
+      "flag": "atwater_review",
+      "delta": 0.218
+    },
+    {
+      "id": "romaine_lettuce",
+      "flag": "atwater_review",
+      "delta": 0.2224
+    },
+    {
+      "id": "arugula",
+      "flag": "atwater_review",
+      "delta": 0.2344
+    },
+    {
+      "id": "spinach",
+      "flag": "atwater_review",
+      "delta": 0.2813
+    },
+    {
+      "id": "spinach_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2704
+    },
+    {
+      "id": "broccoli",
+      "flag": "atwater_review",
+      "delta": 0.2109
+    },
+    {
+      "id": "broccoli_cooked",
+      "flag": "atwater_review",
+      "delta": 0.198
+    },
+    {
+      "id": "cauliflower",
+      "flag": "atwater_review",
+      "delta": 0.2032
+    },
+    {
+      "id": "cauliflower_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2109
+    },
+    {
+      "id": "zucchini",
+      "flag": "atwater_review",
+      "delta": 0.1859
+    },
+    {
+      "id": "eggplant",
+      "flag": "atwater_review",
+      "delta": 0.1624
+    },
+    {
+      "id": "cucumber",
+      "flag": "atwater_review",
+      "delta": 0.2073
+    },
+    {
+      "id": "bell_pepper",
+      "flag": "atwater_review",
+      "delta": 0.1838
+    },
+    {
+      "id": "red_cabbage",
+      "flag": "atwater_review",
+      "delta": 0.1819
+    },
+    {
+      "id": "cabbage",
+      "flag": "atwater_review",
+      "delta": 0.1688
+    },
+    {
+      "id": "celery",
+      "flag": "atwater_review",
+      "delta": 0.155
+    },
+    {
+      "id": "mushrooms",
+      "flag": "atwater_review",
+      "delta": 0.2936
+    },
+    {
+      "id": "mushrooms_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2168
+    },
+    {
+      "id": "green_beans",
+      "flag": "atwater_review",
+      "delta": 0.1994
+    },
+    {
+      "id": "green_beans_cooked",
+      "flag": "atwater_review",
+      "delta": 0.1886
+    },
+    {
+      "id": "lemon",
+      "flag": "atwater_review",
+      "delta": 0.5303
+    },
+    {
+      "id": "tomato_sauce",
+      "flag": "atwater_review",
+      "delta": 0.1975
+    },
+    {
+      "id": "brewed_coffee",
+      "flag": "atwater_review",
+      "delta": 0.34
+    },
+    {
+      "id": "black_tea",
+      "flag": "atwater_review",
+      "delta": 0.2
+    }
+  ],
+  "needs_fdc_check": [
+    "sunflower_oil",
+    "dulce_de_leche",
+    "bread_crumbs"
+  ],
+  "pending_foods": [
+    {
+      "name": "Mate (infusión de yerba)",
+      "reason": "USDA no tiene una ficha de referencia para yerba mate preparada; solo productos de marca con valores muy distintos. Prácticamente sin calorías si es amargo. Buscar en ARGENFOODS. Mientras tanto la IA lo informa en unknown_foods y no suma calorías."
+    },
+    {
+      "name": "Milanesa de carne o de pollo",
+      "reason": "Plato compuesto: necesita una receta pesada (carne, huevo, pan rallado y aceite absorbido según fritura u horno). No se inventan proporciones."
+    },
+    {
+      "name": "Empanadas",
+      "reason": "Plato compuesto: necesita receta por relleno (carne, pollo, jamón y queso, humita) y por cocción (frita u horno)."
+    },
+    {
+      "name": "Facturas",
+      "reason": "La medialuna de manteca queda cubierta por el croissant de USDA; las demás facturas necesitan fuente local o etiqueta."
+    }
+  ],
+  "source_blobs": {
+    "foods": "53da612a4da20ee0b156f79d412e78fd4f648923",
+    "portions": "c417dde7e8268570374dc379e3b7a488867548e7"
+  }
+}

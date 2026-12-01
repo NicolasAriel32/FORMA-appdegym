@@ -37,11 +37,20 @@ export function measureToGrams(measure, quantity) {
   return grams;
 }
 
+// Los modelos suelen envolver el JSON en un bloque ```json ... ```. Solo se acepta un bloque
+// completo que ocupe toda la respuesta; un bloque sin cerrar (respuesta truncada) se rechaza.
+const FENCED_JSON=/^```[a-zA-Z]*[ \t]*\r?\n?([\s\S]*?)\r?\n?[ \t]*```$/;
+export function extractJsonText(raw) {
+  const text=raw.trim();
+  const fenced=FENCED_JSON.exec(text);
+  return fenced?fenced[1].trim():text;
+}
+
 export function parseVisionResult(raw, allowedIds) {
   let data=raw;
   if(typeof raw==="string"){
     if(raw.length>16000)throw new Error("response_too_large");
-    data=JSON.parse(raw.trim());
+    data=JSON.parse(extractJsonText(raw));
   }
   if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("invalid_response");
   const exact=(o,allowed)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k));

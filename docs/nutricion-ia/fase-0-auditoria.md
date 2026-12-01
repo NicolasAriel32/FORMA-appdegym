@@ -12,7 +12,7 @@ Rama: nutricion-ia. Plan v1.1 aprobado, seis controles transversales.
 
 ## Verificación documental
 - https://developers.cloudflare.com/workers-ai/platform/pricing/ — actualizado 2026-11-18: Workers Free tiene 10.000 neuronas/día; se reinicia 00:00 UTC, exceso falla. Llama no figura entre modelos que requieren pago. No prometer cantidad de fotografías hasta medir. Control global incluye reintentos y margen por otros Workers de la cuenta.
-- https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/ — ID exacto, visión, retención cero declarada; exige aceptación explícita de licencia Meta y política de uso antes de inferir. No se ha enviado prompt agree.
+- https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/ — ID exacto, visión, retención cero declarada; exige aceptación explícita de licencia Meta y política de uso antes de inferir. No se ha enviado prompt agree. (Corrección 2026-12-01: hubo dos inferencias exitosas después, así que la licencia probablemente se aceptó; ver correcciones-auditoria.md, punto 2.)
 - https://developers.cloudflare.com/workers-ai/platform/data-usage/ — actualizado 2026-10-16: no entrenamiento con contenido del cliente; inferencia estándar sin retención de entradas/salidas después de entregar respuesta, con excepciones. Evitar persistencia de fotos, logs de contenido, AI Gateway logging/caching y funciones con estado. Metadatos operativos pueden conservarse.
 ## Seis controles aprobados
 1. RLS, validación de identidad, pruebas entre dos cuentas y anónimo, bloqueo de metas restrictivas para menores.

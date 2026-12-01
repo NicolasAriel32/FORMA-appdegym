@@ -1,0 +1,163 @@
+{
+  "counts": {
+    "rows": 177,
+    "unique": 177,
+    "withMeasures": 174,
+    "flags": {
+      "provisional": 148,
+      "missing_nutrient": 2,
+      "atwater_review": 27
+    }
+  },
+  "flagged": [
+    {
+      "id": "chicken_thigh_raw",
+      "flag": "missing_nutrient",
+      "delta": null
+    },
+    {
+      "id": "shrimp",
+      "flag": "missing_nutrient",
+      "delta": null
+    },
+    {
+      "id": "butternut_squash_cooked",
+      "flag": "atwater_review",
+      "delta": 0.1593
+    },
+    {
+      "id": "pumpkin",
+      "flag": "atwater_review",
+      "delta": 0.1885
+    },
+    {
+      "id": "tomato",
+      "flag": "atwater_review",
+      "delta": 0.16
+    },
+    {
+      "id": "lettuce",
+      "flag": "atwater_review",
+      "delta": 0.218
+    },
+    {
+      "id": "romaine_lettuce",
+      "flag": "atwater_review",
+      "delta": 0.2224
+    },
+    {
+      "id": "arugula",
+      "flag": "atwater_review",
+      "delta": 0.2344
+    },
+    {
+      "id": "spinach",
+      "flag": "atwater_review",
+      "delta": 0.2813
+    },
+    {
+      "id": "spinach_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2704
+    },
+    {
+      "id": "broccoli",
+      "flag": "atwater_review",
+      "delta": 0.2109
+    },
+    {
+      "id": "broccoli_cooked",
+      "flag": "atwater_review",
+      "delta": 0.198
+    },
+    {
+      "id": "cauliflower",
+      "flag": "atwater_review",
+      "delta": 0.2032
+    },
+    {
+      "id": "cauliflower_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2109
+    },
+    {
+      "id": "zucchini",
+      "flag": "atwater_review",
+      "delta": 0.1859
+    },
+    {
+      "id": "eggplant",
+      "flag": "atwater_review",
+      "delta": 0.1624
+    },
+    {
+      "id": "cucumber",
+      "flag": "atwater_review",
+      "delta": 0.2073
+    },
+    {
+      "id": "bell_pepper",
+      "flag": "atwater_review",
+      "delta": 0.1838
+    },
+    {
+      "id": "red_cabbage",
+      "flag": "atwater_review",
+      "delta": 0.1819
+    },
+    {
+      "id": "cabbage",
+      "flag": "atwater_review",
+      "delta": 0.1688
+    },
+    {
+      "id": "celery",
+      "flag": "atwater_review",
+      "delta": 0.155
+    },
+    {
+      "id": "mushrooms",
+      "flag": "atwater_review",
+      "delta": 0.2936
+    },
+    {
+      "id": "mushrooms_cooked",
+      "flag": "atwater_review",
+      "delta": 0.2168
+    },
+    {
+      "id": "green_beans",
+      "flag": "atwater_review",
+      "delta": 0.1994
+    },
+    {
+      "id": "green_beans_cooked",
+      "flag": "atwater_review",
+      "delta": 0.1886
+    },
+    {
+      "id": "lemon",
+      "flag": "atwater_review",
+      "delta": 0.5303
+    },
+    {
+      "id": "tomato_sauce",
+      "flag": "atwater_review",
+      "delta": 0.1975
+    },
+    {
+      "id": "brewed_coffee",
+      "flag": "atwater_review",
+      "delta": 0.34
+    },
+    {
+      "id": "black_tea",
+      "flag": "atwater_review",
+      "delta": 0.2
+    }
+  ],
+  "source_blobs": {
+    "foods": "53da612a4da20ee0b156f79d412e78fd4f648923",
+    "portions": "c417dde7e8268570374dc379e3b7a488867548e7"
+  }
+}

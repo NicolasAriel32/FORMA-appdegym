@@ -1,4 +1,4 @@
-const CACHE_NAME = "forma-shell-v33";
+const CACHE_NAME = "forma-shell-v34";
 const EXERCISE_VIDEOS = new Set([
   "/media/exercises/squat-back-barbell/repetition-pilot.mp4",
   "/media/exercises/bench-press-barbell/repetition-pilot.mp4",
@@ -25,6 +25,7 @@ const EXERCISE_VIDEOS = new Set([
   "/media/exercises/skull-crusher/repetition-pilot.mp4",
   "/media/exercises/machine-chest-fly/repetition-pilot.mp4",
   "/media/exercises/sissy-squat-machine/repetition-pilot.mp4",
+  "/media/exercises/goblet-double-squat/repetition-pilot.mp4",
 ]);
 // Solo la app en sí se descarga al instalar. Los videos y portadas de ejercicios
 // se guardan recién cuando el usuario abre ese ejercicio (ahorra ~5 MB de datos
@@ -51,6 +52,7 @@ const EXERCISE_PHOTOS = [
   "/media/exercises/dumbbell-curl/photo.webp",
   "/media/exercises/dumbbell-lunge/photo.webp",
   "/media/exercises/face-pull/photo.webp",
+  "/media/exercises/goblet-double-squat/photo.webp",
   "/media/exercises/hammer-curl/photo.webp",
   "/media/exercises/hip-thrust/photo.webp",
   "/media/exercises/incline-dumbbell-press/photo.webp",

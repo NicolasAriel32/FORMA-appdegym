@@ -9,6 +9,7 @@ import {
   estimate1rm,
   fetchLeaderboard,
   formatKg,
+  reportEntry,
   isRankable,
   LIFTS,
   MAX_RANKED_REPS,
@@ -17,6 +18,7 @@ import {
   type LeaderboardRow,
   type LiftCode,
   type PendingMark,
+  type ReportReason,
 } from "./platform/leaderboard.js";
 
 type Props = {
@@ -102,6 +104,8 @@ export function RankingView({ loadClient, signedIn, athlete, online, refreshKey,
           </ol>}
         </>}
     </section>
+
+    {rows !== null && rows.some((row) => row.ref !== null && !row.isMe) && <ReportPanel rows={rows} signedIn={signedIn} online={online} loadClient={loadClient} />}
 
     <section className="rk-cta">
       {!signedIn ? <>
@@ -195,4 +199,44 @@ function MarkSheet({ lift: initialLift, onClose, onSubmit }: { lift: LiftCode; o
 
 function formatStep(value: number): string {
   return String(Math.max(0, Math.round(value * 100) / 100)).replace(".", ",");
+}
+
+/** "¿Ves algo raro?": reportar un nombre ofensivo o una marca imposible. */
+function ReportPanel({ rows, signedIn, online, loadClient }: { rows: LeaderboardRow[]; signedIn: boolean; online: boolean; loadClient: (() => Promise<SupabaseClient>) | null }): ReactElement {
+  const others = rows.filter((row) => row.ref !== null && !row.isMe);
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState("");
+  const [reason, setReason] = useState<ReportReason>("name");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  async function send(): Promise<void> {
+    if (loadClient === null || target === "") return;
+    setBusy(true); setMessage(null);
+    try {
+      await reportEntry(await loadClient(), target, reason);
+      setMessage({ tone: "ok", text: "Gracias. Si más personas lo reportan, se oculta del ranking." });
+      setTarget("");
+    } catch (error) {
+      setMessage({ tone: "error", text: error instanceof Error ? error.message : "No se pudo enviar el reporte." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="rk-report">
+    <button type="button" className="sl-text-button" aria-expanded={open} onClick={() => { setOpen(!open); setMessage(null); }}>¿Ves un nombre ofensivo o una marca imposible? Reportalo</button>
+    {open && (!signedIn ? <p className="security-note">Entrá con tu cuenta para reportar.</p> : <div className="rk-report-form">
+      <label>Persona<select value={target} onChange={(event) => setTarget(event.target.value)}>
+        <option value="">Elegí de la tabla</option>
+        {others.map((row) => <option key={row.ref!} value={row.ref!}>{row.position}. {row.displayName} · {formatKg(row.loadKg)} kg × {row.repetitions}</option>)}
+      </select></label>
+      <fieldset><legend>Motivo</legend>
+        <label><input type="radio" name="rk-reason" checked={reason === "name"} onChange={() => setReason("name")} /> Nombre ofensivo</label>
+        <label><input type="radio" name="rk-reason" checked={reason === "mark"} onChange={() => setReason("mark")} /> Marca imposible o falsa</label>
+      </fieldset>
+      <button type="button" className="secondary-button" disabled={busy || target === "" || !online} onClick={() => void send()}>{busy ? "Enviando…" : "Enviar reporte"}</button>
+    </div>)}
+    {message && <p className={message.tone === "ok" ? "auth-success" : "form-error"} role={message.tone === "ok" ? "status" : "alert"}>{message.text}</p>}
+  </section>;
 }

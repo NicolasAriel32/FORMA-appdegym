@@ -604,3 +604,22 @@ h1, h2, h3 { text-wrap: balance; }
 .gym-settings-actions .primary-button { flex: 1; }
 .gym-settings-body input, .gym-settings-body textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; color: #f4f3fa; background: rgba(9, 10, 18, .55); font: inherit; font-size: .9rem; font-variant-numeric: tabular-nums; resize: none; }
 .gym-settings-body input:focus, .gym-settings-body textarea:focus { outline: 2px solid #9785fd; outline-offset: 1px; }
+.discard-button { display: block; width: 100%; min-height: 44px; margin-top: 6px; color: #9a9fb3; font-size: .74rem; text-align: center; }
+.discard-button.is-confirming { color: #f08a76; font-weight: 900; }
+
+/* Aviso para instalar FORMA en el teléfono. */
+.install-card { display: grid; grid-template-columns: 48px 1fr; gap: 14px; padding: 16px; border: 1px solid rgba(200, 239, 114, .35); border-radius: 20px; background: linear-gradient(150deg, rgba(200, 239, 114, .12), rgba(200, 239, 114, .02) 70%); }
+.install-icon img { width: 48px; height: 48px; border-radius: 12px; }
+.install-copy h2 { margin: 0 0 6px; font-size: 1rem; }
+.install-copy p { margin: 0; color: #c4c6d3; font-size: .78rem; line-height: 1.5; }
+.install-steps { display: grid; gap: 4px; margin: 10px 0 0; padding-left: 18px; color: #e5e4ee; font-size: .78rem; line-height: 1.45; }
+.install-actions { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.install-actions .primary-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; }
+
+/* Copia de seguridad (Perfil). */
+.backup-card { display: grid; gap: 10px; margin-top: 18px; padding: 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; background: rgba(255,255,255,.03); }
+.backup-card h3 { margin: 0; font-size: .95rem; }
+.backup-card .security-note { margin: 0; text-align: left; }
+.backup-last { margin: 0; color: #c8ef72; font-size: .72rem; font-weight: 800; }
+.backup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.backup-actions button { min-height: 46px; margin: 0; }

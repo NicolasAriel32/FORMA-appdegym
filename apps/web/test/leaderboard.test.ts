@@ -54,3 +54,20 @@ test("pending marks survive a failed send and clear after success", async () => 
   assert.equal(result.records.length, 1);
   assert.equal(readPendingMarks(storage).length, 0);
 });
+
+import { fetchLeaderboard, reportEntry } from "../src/platform/leaderboard.js";
+
+test("el ranking trae el identificador público y reportar llama a la función segura", async () => {
+  const calls: Array<{ name: string; args: unknown }> = [];
+  const client = {
+    rpc: async (name: string, args: unknown) => {
+      calls.push({ name, args });
+      if (name === "get_leaderboard") return { data: [{ rank_position: 1, display_name: "Nico", load_kg: 100, repetitions: 5, estimated_1rm: 116.7, recorded_at: "x", is_me: false, public_ref: "ref-1" }, { rank_position: 2, display_name: "Viejo", load_kg: 90, repetitions: 5, estimated_1rm: 105, recorded_at: "x", is_me: false }], error: null };
+      return { data: null, error: null };
+    },
+  } as unknown as SupabaseClient;
+  const rows = await fetchLeaderboard(client, "bench", "M");
+  assert.deepEqual(rows.map((row) => row.ref), ["ref-1", null], "sin la migración, el ranking sigue andando sin reportes");
+  await reportEntry(client, "ref-1", "name");
+  assert.deepEqual(calls.at(-1), { name: "report_leaderboard_entry", args: { p_ref: "ref-1", p_reason: "name" } });
+});

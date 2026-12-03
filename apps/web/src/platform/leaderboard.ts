@@ -45,7 +45,9 @@ export function bestMarks(sets: ReadonlyArray<{ lift: LiftCode | undefined; load
   return LIFTS.flatMap((lift) => best.get(lift.code) ?? []);
 }
 
-export type LeaderboardRow = { position: number; displayName: string; loadKg: number; repetitions: number; estimated1rm: number; recordedAt: string; isMe: boolean };
+export type LeaderboardRow = { position: number; displayName: string; loadKg: number; repetitions: number; estimated1rm: number; recordedAt: string; isMe: boolean;
+  /** Identificador público para reportar; null si la base todavía no tiene moderación. */
+  ref: string | null };
 export type Athlete = { displayName: string; sex: AthleteSex | null; enabled: boolean };
 
 export async function fetchLeaderboard(client: SupabaseClient, lift: LiftCode, sex: AthleteSex): Promise<LeaderboardRow[]> {
@@ -59,7 +61,16 @@ export async function fetchLeaderboard(client: SupabaseClient, lift: LiftCode, s
     estimated1rm: Number(row.estimated_1rm),
     recordedAt: String(row.recorded_at),
     isMe: row.is_me === true,
+    ref: typeof row.public_ref === "string" ? row.public_ref : null,
   }));
+}
+
+export type ReportReason = "name" | "mark";
+
+/** Reporta un nombre ofensivo o una marca imposible. Con 3 reportes de personas distintas se oculta solo. */
+export async function reportEntry(client: SupabaseClient, ref: string, reason: ReportReason): Promise<void> {
+  const { error } = await client.rpc("report_leaderboard_entry", { p_ref: ref, p_reason: reason });
+  if (error) throw new Error("No se pudo enviar el reporte. Probá de nuevo más tarde.");
 }
 
 export async function fetchMyAthlete(client: SupabaseClient): Promise<Athlete | null> {

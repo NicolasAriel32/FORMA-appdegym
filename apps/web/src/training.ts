@@ -79,9 +79,16 @@ export const equipmentLabel: Record<EquipmentKind, string> = {
   bodyweight: "Peso corporal",
 };
 
-/** Rango por defecto según el objetivo elegido en las 3 preguntas iniciales. */
-export function defaultTargetFor(goal: Goal | null): RepTarget {
-  if (goal === "strength") return { sets: 4, repMin: 4, repMax: 6 };
+/** Básicos multiarticulares: los únicos que van a rangos bajos cuando el objetivo es fuerza. */
+const compoundIds = new Set(["demo-squat", "demo-bench", "demo-row", "demo-rdl", "demo-deadlift", "demo-ohp", "demo-hipthrust", "demo-legpress", "demo-pullup", "demo-pulldown", "demo-incline", "demo-dbrow", "demo-cablerow", "demo-lunge", "demo-dblsquat"]);
+
+/**
+ * Rango por defecto según el objetivo elegido en las 3 preguntas iniciales.
+ * Con objetivo fuerza, los ejercicios de aislamiento (vuelos, curls, poleas) quedan en 8–12:
+ * a 4–6 repeticiones son incómodos y riesgosos para articulaciones chicas.
+ */
+export function defaultTargetFor(goal: Goal | null, exerciseId?: string): RepTarget {
+  if (goal === "strength") return exerciseId === undefined || compoundIds.has(exerciseId) ? { sets: 4, repMin: 4, repMax: 6 } : { sets: 3, repMin: 8, repMax: 12 };
   if (goal === "fat") return { sets: 3, repMin: 10, repMax: 15 };
   if (goal === "health") return { sets: 3, repMin: 10, repMax: 12 };
   return { sets: 3, repMin: 8, repMax: 12 };

@@ -16,8 +16,8 @@ type Props = {
   initialExerciseIds: string[];
   /** Series y rango de repeticiones por ejercicio (solo planes del teléfono). */
   initialTargets?: Record<string, RepTarget>;
-  /** Rango por defecto según el objetivo del perfil. */
-  baseTarget?: RepTarget;
+  /** Rango por defecto de cada ejercicio según el objetivo del perfil. */
+  targetDefaults?: (exerciseId: string) => RepTarget;
   message: string | null;
   exercises: EditorExercise[];
   saving: boolean;
@@ -32,18 +32,22 @@ const presets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> 
   { label: "Resistencia", repMin: 12, repMax: 15 },
 ];
 
-export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, initialTargets = {}, baseTarget = { sets: 3, repMin: 8, repMax: 12 }, message, exercises, saving, online, onClose, onSave }: Props): ReactElement {
+export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, initialTargets = {}, targetDefaults = () => ({ sets: 3, repMin: 8, repMax: 12 }), message, exercises, saving, online, onClose, onSave }: Props): ReactElement {
   const demo = mode === "demo";
   const [targets, setTargets] = useState<Record<string, RepTarget>>(initialTargets);
   const [openTarget, setOpenTarget] = useState<string | null>(null);
-  const targetOf = (id: string): RepTarget => targets[id] ?? baseTarget;
+  const targetOf = (id: string): RepTarget => targets[id] ?? targetDefaults(id);
   const changeTarget = (id: string, patch: Partial<RepTarget>) => setTargets((current) => {
-    const previous = current[id] ?? baseTarget;
+    const previous = current[id] ?? targetDefaults(id);
     const next = { ...previous, ...patch };
     next.sets = Math.min(10, Math.max(1, next.sets));
     next.repMin = Math.min(50, Math.max(1, next.repMin));
-    next.repMax = Math.min(50, Math.max(next.repMin, next.repMax));
-    if (patch.repMax !== undefined && next.repMax < next.repMin) next.repMin = next.repMax;
+    next.repMax = Math.min(50, Math.max(1, next.repMax));
+    // Si un tope cruza al otro, lo arrastra: bajar el máximo debajo del mínimo baja los dos.
+    if (next.repMin > next.repMax) {
+      if (patch.repMax !== undefined) next.repMin = next.repMax;
+      else next.repMax = next.repMin;
+    }
     return { ...current, [id]: next };
   });
   const [name, setName] = useState(initialName);

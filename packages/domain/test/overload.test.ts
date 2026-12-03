@@ -25,6 +25,7 @@ test("los saltos respetan el equipo del gimnasio", () => {
   assert.equal(stepLoad("dumbbell", 36, -1, gym), 30);
   assert.equal(stepLoad("dumbbell", 26, 1, gym), 27.5, "un peso que no existe sube a la próxima real");
   assert.equal(stepLoad("dumbbell", 40, 1, gym), 40, "no hay mancuerna más pesada");
+  assert.equal(stepLoad("dumbbell", 45, 1, gym), 45, "el + nunca baja el peso");
   assert.equal(stepLoad("bodyweight", 0, 1, gym), 2.5, "lastre: el disco más chico");
   assert.equal(nearestLoadAtOrBelow("dumbbell", 32.4, gym), 30);
   assert.equal(nearestLoadAtOrBelow("barbell", 90, gym), 90);
@@ -60,14 +61,22 @@ test("al llegar al tope en todas sin ir al límite, sube al siguiente peso real"
 });
 
 test("tope alcanzado pero al límite: consolidar antes de subir", () => {
-  const history = [log(1, 60, [10, 10], "ok"), { finishedAt: new Date(Date.UTC(2026, 10, 3)).toISOString(), sets: [{ loadKg: 60, repetitions: 10, effort: "ok" as const }, { loadKg: 60, repetitions: 10, effort: "ok" as const }, { loadKg: 60, repetitions: 10, effort: "hard" as const }] }];
+  const history = [log(1, 60, [10, 10, 10], "ok"), { finishedAt: new Date(Date.UTC(2026, 10, 3)).toISOString(), sets: [{ loadKg: 60, repetitions: 10, effort: "ok" as const }, { loadKg: 60, repetitions: 10, effort: "ok" as const }, { loadKg: 60, repetitions: 10, effort: "hard" as const }] }];
   const suggestion = suggestNext(history, range, "barbell", gym);
   assert.equal(suggestion.kind, "consolidate");
   assert.equal(suggestion.loadKg, 60);
 });
 
-test("menos series que las planificadas no cuentan como tope", () => {
-  assert.equal(suggestNext([log(1, 60, [10, 10], "ok")], range, "barbell", gym).kind, "add_reps");
+test("menos series que las planificadas no cuentan como tope: pide completarlas", () => {
+  const suggestion = suggestNext([log(1, 60, [10, 10], "ok")], range, "barbell", gym);
+  assert.equal(suggestion.kind, "consolidate");
+  assert.equal(suggestion.loadKg, 60);
+  assert.match(suggestion.title, /Completá las 3 series/);
+  assert.equal(suggestNext([log(1, 0, [8, 7])], { sets: 4, repMin: 4, repMax: 6 }, "bodyweight", gym).reps, 6, "nunca pide menos de lo que ya hizo");
+});
+
+test("si se pasó del tope, el texto lo dice", () => {
+  assert.match(suggestNext([log(1, 10, [15, 15, 15], "ok")], { sets: 3, repMin: 8, repMax: 12 }, "dumbbell", gym).reason, /12 o más/);
 });
 
 test("por debajo del rango en la mayoría de las series, baja un escalón", () => {
@@ -114,7 +123,8 @@ test("1RM de Epley y récords por ejercicio", () => {
   assert.equal(estimateOneRepMax(60, 15), null);
   const history = [log(1, 60, [10, 10, 10]), log(4, 65, [8, 8, 8]), log(8, 60, [9, 9, 9]), log(12, 70, [8, 8, 8])];
   const timeline = exerciseTimeline(history);
-  assert.deepEqual(timeline.map((point) => point.topLoadKg), [60, 65, 60, 70]);
+  assert.equal(timeline.unit, "kg");
+  assert.deepEqual(timeline.points.map((point) => point.topLoadKg), [60, 65, 60, 70]);
   assert.equal(recordSessions(history).length, 2, "65×8 y 70×8 superan lo anterior; la primera sesión no cuenta");
 });
 
@@ -125,4 +135,18 @@ test("los récords suman XP en la progresión", () => {
   assert.equal(withRecord.records, 1);
   assert.equal(without.records, 0);
   assert.equal(withRecord.xp - without.xp, XP_PER_RECORD);
+});
+
+test("rangos altos y ejercicios sin peso también tienen curva y récords", () => {
+  const highReps = [log(1, 20, [15, 15, 14]), log(5, 20, [15, 15, 15]), log(9, 22.5, [13, 12, 12])];
+  const timeline = exerciseTimeline(highReps);
+  assert.equal(timeline.unit, "kg");
+  assert.equal(timeline.points.length, 3, "series de 15 cuentan para el progreso personal");
+  assert.equal(recordSessions(highReps).length, 1);
+
+  const pullups = [log(1, 0, [6, 5, 5]), log(5, 0, [8, 7, 6]), log(9, 0, [7, 7, 7])];
+  const reps = exerciseTimeline(pullups);
+  assert.equal(reps.unit, "reps");
+  assert.deepEqual(reps.points.map((point) => point.value), [6, 8, 7]);
+  assert.equal(recordSessions(pullups).length, 1);
 });

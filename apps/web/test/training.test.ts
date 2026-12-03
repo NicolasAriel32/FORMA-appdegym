@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultGym, equipmentFor, exerciseLogs, gymKey, parseWeightList, readGym, sanitizeTarget, trainedExerciseIds } from "../src/training.js";
+import { defaultGym, defaultTargetFor, equipmentFor, exerciseLogs, gymKey, parseWeightList, readGym, sanitizeTarget, trainedExerciseIds } from "../src/training.js";
 import type { WorkoutSession } from "../../../packages/domain/src/workout.js";
 
 const memory = (value: string | null) => ({ getItem: (key: string) => (key === gymKey ? value : null) });
@@ -26,6 +26,12 @@ test("cada ejercicio sabe cómo se carga", () => {
   assert.equal(equipmentFor({ id: "demo-pullup" }), "bodyweight");
   assert.equal(equipmentFor({ id: "x", name: "Remo", equipment: "Polea baja" }), "machine");
   assert.equal(equipmentFor({ id: "x", name: "Press con mancuernas" }), "dumbbell");
+});
+
+test("con objetivo fuerza, solo los básicos van a 4–6", () => {
+  assert.deepEqual(defaultTargetFor("strength", "demo-squat"), { sets: 4, repMin: 4, repMax: 6 });
+  assert.deepEqual(defaultTargetFor("strength", "demo-lateral"), { sets: 3, repMin: 8, repMax: 12 });
+  assert.deepEqual(defaultTargetFor("fat", "demo-squat"), { sets: 3, repMin: 10, repMax: 15 });
 });
 
 test("rango de repeticiones inválido vuelve al de respaldo", () => {

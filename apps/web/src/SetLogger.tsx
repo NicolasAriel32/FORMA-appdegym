@@ -156,7 +156,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
     {sets.length > 0 && <ol className="sl-done" aria-label="Series completadas">
       {sets.map((set, index) => <li key={set.id} className={justSaved === `${index}` ? "is-fresh" : undefined}>
         <span className={`sl-check is-${set.effort ?? "none"}`} aria-hidden="true"><Icon name="check" size={15} /></span>
-        <span className="sl-done-text"><span className="sl-done-number">Serie {index + 1}{set.effort ? ` · ${effortOptions.find((option) => option.value === set.effort)?.label}` : ""}</span><strong>{formatKg(set.loadKg)} kg × {set.repetitions}</strong></span>
+        <span className="sl-done-text"><span className="sl-done-number">Serie {index + 1}{set.effort ? ` · ${effortOptions.find((option) => option.value === set.effort)?.label}` : ""}</span><strong>{kind === "bodyweight" && set.loadKg === 0 ? `${set.repetitions} reps` : `${formatKg(set.loadKg)} kg × ${set.repetitions}`}</strong></span>
         <button type="button" className="sl-icon-button" onClick={() => void undo(set, index)} disabled={busy || disabled} aria-label={`Deshacer serie ${index + 1}`}><Icon name="undo" size={17} /></button>
       </li>)}
     </ol>}
@@ -182,7 +182,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
       </div>
       {ghost && <div className="sl-ghost">
         <span>La vez pasada: <strong>{setLabel(kind, ghost.loadKg, ghost.repetitions)}</strong></span>
-        <button type="button" onClick={() => { setLoad(formatKg(ghost.loadKg)); setReps(String(ghost.repetitions)); setError(null); }}>Usar</button>
+        {(suggestion.kind === "add_reps" || suggestion.kind === "consolidate") && <button type="button" onClick={() => { setLoad(formatKg(ghost.loadKg)); setReps(String(ghost.repetitions)); setError(null); }}>Usar</button>}
       </div>}
       <div className="sl-steppers">
         <div className="sl-stepper">

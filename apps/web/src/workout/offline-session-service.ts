@@ -87,6 +87,7 @@ export type OfflineWorkoutSetInput = {
   repetitions: number;
   loadKg: number;
   createdAt: string;
+  effort?: "easy" | "ok" | "hard";
 };
 
 export async function appendOfflineWorkoutSet({
@@ -101,11 +102,13 @@ export async function appendOfflineWorkoutSet({
   repetitions,
   loadKg,
   createdAt,
+  effort,
 }: OfflineWorkoutSetInput): Promise<OfflineSessionStartResult> {
   const current = await getSession(database, sessionId);
   if (current === undefined) throw new Error("local workout session was not found");
+  // El esfuerzo queda en el teléfono: el contrato de sincronización workout-session-v1 no lo incluye.
   const set: WorkoutSet = { id: setId, exerciseId, repetitions, loadKg, createdAt };
-  const session = addSet(current, ownerId, exercise, set);
+  const session = addSet(current, ownerId, exercise, effort === undefined ? set : { ...set, effort });
   const operation = createPendingOperation({
     operationId,
     clientInstanceId,

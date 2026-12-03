@@ -4,6 +4,8 @@ import "./routine-editor.css";
 import { exercisePhotoFor } from "./ExerciseRepetition.js";
 import { demonstrationFor, muscleGroupFor, muscleGroups, type MuscleGroup } from "./exerciseCatalog.js";
 import { Icon } from "./Icon.js";
+import type { RepTarget } from "../../../packages/domain/src/overload.js";
+import { equipmentFor, equipmentLabel } from "./training.js";
 
 export type EditorExercise = { id: string; name: string; description: string };
 
@@ -12,16 +14,38 @@ type Props = {
   initialName: string;
   initialDescription: string;
   initialExerciseIds: string[];
+  /** Series y rango de repeticiones por ejercicio (solo planes del teléfono). */
+  initialTargets?: Record<string, RepTarget>;
+  /** Rango por defecto según el objetivo del perfil. */
+  baseTarget?: RepTarget;
   message: string | null;
   exercises: EditorExercise[];
   saving: boolean;
   online: boolean;
   onClose: () => void;
-  onSave: (name: string, description: string, exerciseIds: string[]) => void;
+  onSave: (name: string, description: string, exerciseIds: string[], targets: Record<string, RepTarget>) => void;
 };
 
-export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, message, exercises, saving, online, onClose, onSave }: Props): ReactElement {
+const presets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> = [
+  { label: "Fuerza", repMin: 4, repMax: 6 },
+  { label: "Músculo", repMin: 8, repMax: 12 },
+  { label: "Resistencia", repMin: 12, repMax: 15 },
+];
+
+export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, initialTargets = {}, baseTarget = { sets: 3, repMin: 8, repMax: 12 }, message, exercises, saving, online, onClose, onSave }: Props): ReactElement {
   const demo = mode === "demo";
+  const [targets, setTargets] = useState<Record<string, RepTarget>>(initialTargets);
+  const [openTarget, setOpenTarget] = useState<string | null>(null);
+  const targetOf = (id: string): RepTarget => targets[id] ?? baseTarget;
+  const changeTarget = (id: string, patch: Partial<RepTarget>) => setTargets((current) => {
+    const previous = current[id] ?? baseTarget;
+    const next = { ...previous, ...patch };
+    next.sets = Math.min(10, Math.max(1, next.sets));
+    next.repMin = Math.min(50, Math.max(1, next.repMin));
+    next.repMax = Math.min(50, Math.max(next.repMin, next.repMax));
+    if (patch.repMax !== undefined && next.repMax < next.repMin) next.repMin = next.repMax;
+    return { ...current, [id]: next };
+  });
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [selected, setSelected] = useState<string[]>(initialExerciseIds);
@@ -72,6 +96,8 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
               const exercise = byId.get(id);
               if (exercise === undefined) return null;
               const photo = exercisePhotoFor(demonstrationFor(exercise));
+              const target = targetOf(id);
+              const editing = openTarget === id;
               return <li key={id} className={id === lastAdded ? "is-new" : undefined}>
                 <span className="rx-position">{index + 1}</span>
                 {photo ? <img src={photo} alt="" width={240} height={240} /> : <span className="rx-thumb-fallback"><Icon name="train" size={16} /></span>}
@@ -81,6 +107,19 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
                   <button type="button" onClick={() => move(index, 1)} disabled={index === selected.length - 1} aria-label={`Bajar ${exercise.name}`}><Icon name="down" size={16} /></button>
                   <button type="button" onClick={() => toggle(id)} aria-label={`Quitar ${exercise.name}`}><Icon name="close" size={15} /></button>
                 </span>
+                {demo && <button type="button" className={`rx-target ${editing ? "is-open" : ""}`} aria-expanded={editing} onClick={() => setOpenTarget(editing ? null : id)}>
+                  <span><strong>{target.sets} × {target.repMin}–{target.repMax}</strong> reps · {equipmentLabel[equipmentFor(exercise)]}</span>
+                  <span className="rx-target-edit">{editing ? "Listo" : "Cambiar"}</span>
+                </button>}
+                {demo && editing && <div className="rx-target-panel">
+                  <div className="rx-presets" role="group" aria-label="Rangos frecuentes">{presets.map((preset) => <button key={preset.label} type="button" aria-pressed={target.repMin === preset.repMin && target.repMax === preset.repMax} onClick={() => changeTarget(id, { repMin: preset.repMin, repMax: preset.repMax })}>{preset.label} <small>{preset.repMin}–{preset.repMax}</small></button>)}</div>
+                  <div className="rx-mini-steppers">
+                    <MiniStepper label="Series" value={target.sets} onChange={(value) => changeTarget(id, { sets: value })} />
+                    <MiniStepper label="Reps mín." value={target.repMin} onChange={(value) => changeTarget(id, { repMin: value })} />
+                    <MiniStepper label="Reps máx." value={target.repMax} onChange={(value) => changeTarget(id, { repMax: value })} />
+                  </div>
+                  <p className="rx-target-help">Con el mismo peso sumás repeticiones hasta hacer {target.repMax} en todas las series. Ahí FORMA te dice que subas y volvés a {target.repMin}.</p>
+                </div>}
               </li>;
             })}</ol>}
         </section>
@@ -113,10 +152,21 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
       </div>
       <div className="rx-footer">
         <p className="security-note">{demo ? "Se guarda en este teléfono." : "Se guarda en tu cuenta."}</p>
-        <button className="primary-button full-button" type="button" disabled={!canSave} onClick={() => onSave(name, description, selected)}>
+        <button className="primary-button full-button" type="button" disabled={!canSave} onClick={() => onSave(name, description, selected, Object.fromEntries(selected.flatMap((id) => targets[id] ? [[id, targets[id]!]] : [])))}>
           {saveLabel}{selected.length > 0 && !saving ? ` (${selected.length})` : ""}
         </button>
       </div>
     </section>
+  </div>;
+}
+
+function MiniStepper({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }): ReactElement {
+  return <div className="rx-mini">
+    <span>{label}</span>
+    <div>
+      <button type="button" onClick={() => onChange(value - 1)} aria-label={`Restar en ${label.toLocaleLowerCase("es")}`}><Icon name="minus" size={14} /></button>
+      <strong aria-live="polite">{value}</strong>
+      <button type="button" onClick={() => onChange(value + 1)} aria-label={`Sumar en ${label.toLocaleLowerCase("es")}`}><Icon name="plus" size={14} /></button>
+    </div>
   </div>;
 }

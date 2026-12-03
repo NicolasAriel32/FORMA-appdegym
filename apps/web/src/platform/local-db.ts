@@ -16,7 +16,7 @@ export const LOCAL_STORE_NAMES = {
 export type WorkoutPlanSnapshot = {
   sessionId: SessionId;
   name: string;
-  exercises: { id: string; name: string; muscle: string; color: string; targetSets?: number }[];
+  exercises: { id: string; name: string; muscle: string; color: string; targetSets?: number; repMin?: number; repMax?: number }[];
 };
 
 export type SyncMetadata = {

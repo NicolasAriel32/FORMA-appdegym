@@ -35,7 +35,6 @@
 .sl-stepper-row input::placeholder { color: rgba(255,255,255,.22); }
 .sl-stepper-row:focus-within { box-shadow: 0 0 0 2px #9785fd; }
 .sl-error { margin: -4px 0 0; color: #ef9b8a; font-size: .76rem; font-weight: 700; }
-.sl-complete { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; font-size: .95rem; }
 
 .sl-finished { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid rgba(116, 212, 177, .35); border-radius: 20px; background: rgba(116, 212, 177, .1); }
 .sl-finished-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 50%; color: #0f2a20; background: #74d4b1; }
@@ -65,3 +64,56 @@
 .sl-finished { flex-wrap: wrap; }
 .sl-finished > div { flex: 1; min-width: 0; }
 .sl-next { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; }
+
+/* Sobrecarga progresiva: objetivo del día, la vez pasada y semáforo de esfuerzo. */
+.sl { --effort-easy: #74d4b1; --effort-ok: #f2cf66; --effort-hard: #f08a76; }
+.sl-coach { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; background: rgba(255,255,255,.04); }
+.sl-coach.is-up { border-color: rgba(200, 239, 114, .45); background: linear-gradient(150deg, rgba(200, 239, 114, .16), rgba(200, 239, 114, .03) 75%); }
+.sl-coach.is-down { border-color: rgba(242, 207, 102, .4); background: linear-gradient(150deg, rgba(242, 207, 102, .13), rgba(242, 207, 102, .03) 75%); }
+.sl-coach.is-hold { border-color: rgba(151, 133, 253, .35); background: linear-gradient(150deg, rgba(151, 133, 253, .14), rgba(151, 133, 253, .03) 75%); }
+.sl-coach-kicker { color: #a8a2c8; font-size: .64rem; font-weight: 900; letter-spacing: .08em; }
+.sl-coach.is-up .sl-coach-kicker { color: #c8ef72; }
+.sl-coach.is-down .sl-coach-kicker { color: #f2cf66; }
+.sl-coach-title { color: #fff; font-size: 1.12rem; line-height: 1.25; letter-spacing: -.01em; }
+.sl-coach-last { display: grid; gap: 6px; }
+.sl-coach-last > span { color: #8d92a5; font-size: .68rem; font-weight: 800; }
+.sl-coach-last ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sl-coach-last li { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; color: #e5e4ee; background: rgba(9, 10, 18, .45); font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sl-effort-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.25); }
+.sl-effort-dot.is-easy { background: var(--effort-easy); }
+.sl-effort-dot.is-ok { background: var(--effort-ok); }
+.sl-effort-dot.is-hard { background: var(--effort-hard); }
+.sl-coach-why { display: inline-flex; align-items: center; justify-self: start; gap: 4px; min-height: 32px; padding: 0; border: 0; color: #b9b2e6; background: none; font-size: .74rem; font-weight: 800; cursor: pointer; }
+.sl-coach-reason { margin: -4px 0 0; color: #c4c6d3; font-size: .8rem; line-height: 1.5; }
+
+.sl-dots .is-done.is-ok { background: var(--effort-ok); }
+.sl-dots .is-done.is-hard { background: var(--effort-hard); }
+.sl-check.is-ok { background: var(--effort-ok); color: #2d2408; }
+.sl-check.is-hard { background: var(--effort-hard); color: #33130c; }
+
+.sl-tip { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: .78rem; font-weight: 700; line-height: 1.45; }
+.sl-tip.is-up { color: #e3f7b8; background: rgba(200, 239, 114, .12); }
+.sl-tip.is-down { color: #f7e2a6; background: rgba(242, 207, 102, .12); }
+.sl-tip.is-good { color: #c9efe0; background: rgba(116, 212, 177, .1); }
+
+.sl-ghost { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: -4px; color: #a9a3cf; font-size: .76rem; }
+.sl-ghost strong { color: #e9e5ff; font-variant-numeric: tabular-nums; }
+.sl-ghost button { min-height: 34px; padding: 0 14px; border-radius: 99px; color: #e6e1ff; background: rgba(151, 133, 253, .22); font-size: .72rem; font-weight: 900; cursor: pointer; }
+.sl-stepper-hint { color: #8f8bad; font-size: .66rem; font-weight: 700; text-align: center; }
+
+.sl-effort { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.sl-effort legend { margin-bottom: 8px; padding: 0; color: #d8d2ff; font-size: .76rem; font-weight: 800; }
+.sl-effort-button { display: grid; justify-items: center; gap: 3px; min-height: 74px; padding: 10px 4px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; color: #f4f3fa; background: rgba(9, 10, 18, .5); cursor: pointer; touch-action: manipulation; transition: transform .12s ease, background .15s ease; }
+.sl-effort-button i { width: 14px; height: 14px; border-radius: 50%; }
+.sl-effort-button strong { font-size: .86rem; }
+.sl-effort-button small { color: #9da1b3; font-size: .62rem; font-weight: 700; line-height: 1.2; text-align: center; }
+.sl-effort-button.is-easy i { background: var(--effort-easy); box-shadow: 0 0 12px rgba(116, 212, 177, .6); }
+.sl-effort-button.is-ok i { background: var(--effort-ok); box-shadow: 0 0 12px rgba(242, 207, 102, .55); }
+.sl-effort-button.is-hard i { background: var(--effort-hard); box-shadow: 0 0 12px rgba(240, 138, 118, .55); }
+.sl-effort-button.is-easy:active { background: rgba(116, 212, 177, .22); }
+.sl-effort-button.is-ok:active { background: rgba(242, 207, 102, .2); }
+.sl-effort-button.is-hard:active { background: rgba(240, 138, 118, .2); }
+.sl-effort-button:active { transform: scale(.96); }
+.sl-effort:disabled .sl-effort-button { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sl-effort-button { transition: none; } .sl-effort-button:active { transform: none; } }
+.app-shell .sl-steppers .sl-stepper-row input.is-long { font-size: 1.35rem; letter-spacing: -.05em; }

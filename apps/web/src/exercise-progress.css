@@ -1,0 +1,41 @@
+/* Progreso por ejercicio: una sola serie (1RM estimado), récords en verde lima. */
+.xp-card { display: grid; gap: 14px; padding: 18px 16px; border: 1px solid rgba(255,255,255,.08); border-radius: 22px; background: rgba(255,255,255,.04); }
+.xp-card h2 { margin: 0; }
+.xp-empty p:last-child { margin: 0; color: #9a9fb3; font-size: .8rem; line-height: 1.5; }
+.xp-chips { display: flex; gap: 7px; margin: 0 -16px; padding: 0 16px 2px; overflow-x: auto; scrollbar-width: none; }
+.xp-chips button { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid rgba(255,255,255,.12); border-radius: 99px; color: #b8bccb; background: transparent; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.xp-chips button[aria-pressed="true"] { border-color: transparent; color: #17152e; background: #d7d0ff; }
+.xp-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.xp-stats > div { display: grid; gap: 3px; padding: 12px; border-radius: 16px; background: rgba(9, 10, 18, .4); }
+.xp-stats span { color: #8d92a5; font-size: .66rem; font-weight: 800; }
+.xp-stats strong { color: #f4f3ff; font-size: 1.5rem; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.xp-stats strong small { color: #aaa5c8; font-size: .75rem; letter-spacing: 0; }
+.xp-stats em { color: #9a9fb3; font-size: .66rem; font-style: normal; font-weight: 700; }
+.xp-stats em.is-up { color: #c8ef72; }
+.xp-stats em.is-down { color: #f2cf66; }
+.xp-chart { display: grid; gap: 8px; margin: 0; }
+.xp-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 24px; margin: 0; color: #c9c7da; font-size: .74rem; font-variant-numeric: tabular-nums; }
+.xp-readout strong { color: #fff; }
+.xp-chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.xp-grid { stroke: rgba(255,255,255,.05); stroke-width: 1; }
+.xp-axis { stroke: rgba(255,255,255,.12); stroke-width: 1; }
+.xp-line { fill: none; stroke: #9785fd; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xp-cursor { stroke: rgba(215, 208, 255, .25); stroke-width: 1; stroke-dasharray: 3 3; }
+.xp-dot { fill: #9785fd; stroke: #171827; stroke-width: 2; }
+.xp-dot.is-record { fill: #c8ef72; }
+.xp-dot.is-active { stroke: #fff; }
+.xp-hit { fill: transparent; cursor: pointer; }
+.xp-label { fill: #747a8e; font-size: 10px; font-weight: 700; }
+.xp-chart figcaption { color: #8d92a5; font-size: .68rem; line-height: 1.5; }
+.xp-badge { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 99px; color: #17200a; background: #c8ef72; font-size: .6rem; font-weight: 900; }
+.xp-sessions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.xp-sessions li { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: rgba(9, 10, 18, .35); }
+.xp-date { color: #c8c6dc; font-size: .72rem; font-weight: 800; }
+.xp-sets { display: flex; flex-wrap: wrap; gap: 6px; }
+.xp-sets span { display: inline-flex; align-items: center; gap: 5px; color: #e5e4ee; font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.xp-effort { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.25); }
+.xp-effort.is-easy { background: #74d4b1; }
+.xp-effort.is-ok { background: #f2cf66; }
+.xp-effort.is-hard { background: #f08a76; }
+.xp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: #8d92a5; font-size: .66rem; }
+.xp-legend i + i, .xp-legend i { margin-left: 6px; }

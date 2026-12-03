@@ -24,6 +24,8 @@ export type WorkoutSet = {
   repetitions: number;
   loadKg: number;
   createdAt: string;
+  /** Cómo se sintió la serie (semáforo). Opcional: las series viejas no lo tienen. */
+  effort?: "easy" | "ok" | "hard";
 };
 
 export type WorkoutSession = {

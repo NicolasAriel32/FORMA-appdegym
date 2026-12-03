@@ -1,11 +1,12 @@
 // Progresión gamificada de FORMA: XP y niveles calculados desde sesiones.
 // La XP se deriva siempre de los datos de entrenamiento; nunca se guarda
 // como un valor editable, así no puede divergir de las sesiones reales.
+import { recordSessions, type ExerciseSessionLog } from "./overload.js";
 
 export type ProgressionSession = {
   status: string;
   finishedAt: string | null;
-  sets: ReadonlyArray<{ loadKg: number; repetitions: number }>;
+  sets: ReadonlyArray<{ loadKg: number; repetitions: number; exerciseId?: string }>;
 };
 
 export type LevelName = "Bronce" | "Plata" | "Oro" | "Platino" | "Diamante";
@@ -19,11 +20,14 @@ export type Progression = {
   nextLevelXp: number | null;
   progressPercent: number;
   activeWeeksStreak: number;
+  /** Récords personales (1RM estimado) batidos en todos los ejercicios. */
+  records: number;
 };
 
 export const XP_PER_SET = 10;
 export const XP_PER_FINISHED_SESSION = 50;
 export const XP_PER_STREAK_WEEK = 30;
+export const XP_PER_RECORD = 40;
 
 export const levels: ReadonlyArray<{ name: LevelName; minXp: number }> = [
   { name: "Bronce", minXp: 0 },
@@ -40,11 +44,12 @@ export function computeProgression(sessions: ReadonlyArray<ProgressionSession>, 
   const finished = sessions.filter((session) => FINISHED.has(session.status));
   const validSets = finished.reduce((total, session) => total + session.sets.filter((set) => set.repetitions > 0).length, 0);
   const streak = countActiveWeeksStreak(finished, now);
-  const xp = validSets * XP_PER_SET + finished.length * XP_PER_FINISHED_SESSION + streak * XP_PER_STREAK_WEEK;
-  return progressionFromXp(xp, streak);
+  const records = countRecords(finished);
+  const xp = validSets * XP_PER_SET + finished.length * XP_PER_FINISHED_SESSION + streak * XP_PER_STREAK_WEEK + records * XP_PER_RECORD;
+  return progressionFromXp(xp, streak, records);
 }
 
-export function progressionFromXp(xp: number, activeWeeksStreak = 0): Progression {
+export function progressionFromXp(xp: number, activeWeeksStreak = 0, records = 0): Progression {
   const safeXp = Math.max(0, Math.floor(xp));
   let levelIndex = 0;
   levels.forEach((level, index) => { if (safeXp >= level.minXp) levelIndex = index; });
@@ -60,6 +65,7 @@ export function progressionFromXp(xp: number, activeWeeksStreak = 0): Progressio
     nextLevelXp: next?.minXp ?? null,
     progressPercent,
     activeWeeksStreak,
+    records,
   };
 }
 
@@ -77,4 +83,21 @@ export function countActiveWeeksStreak(finished: ReadonlyArray<ProgressionSessio
   let week = weekIndexes.has(0) ? 0 : 1;
   while (weekIndexes.has(week)) { streak += 1; week += 1; }
   return streak;
+}
+
+/** Cada vez que un ejercicio supera su mejor 1RM estimado anterior suma un récord. */
+export function countRecords(finished: ReadonlyArray<ProgressionSession>): number {
+  const byExercise = new Map<string, ExerciseSessionLog[]>();
+  for (const session of finished) {
+    if (session.finishedAt === null) continue;
+    const grouped = new Map<string, Array<{ loadKg: number; repetitions: number }>>();
+    for (const set of session.sets) {
+      if (set.exerciseId === undefined) continue;
+      grouped.set(set.exerciseId, [...(grouped.get(set.exerciseId) ?? []), set]);
+    }
+    for (const [exerciseId, sets] of grouped) byExercise.set(exerciseId, [...(byExercise.get(exerciseId) ?? []), { finishedAt: session.finishedAt, sets }]);
+  }
+  let total = 0;
+  for (const logs of byExercise.values()) total += recordSessions(logs).length;
+  return total;
 }

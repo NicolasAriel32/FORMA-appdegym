@@ -53,7 +53,7 @@ const equipmentById: Record<string, EquipmentKind> = {
   "demo-ohp": "barbell", "demo-hipthrust": "barbell", "demo-bbcurl": "barbell", "demo-skull": "barbell",
   "demo-legpress": "plates",
   "demo-hammer": "dumbbell", "demo-dbcurl": "dumbbell", "demo-lateral": "dumbbell", "demo-incline": "dumbbell",
-  "demo-dbrow": "dumbbell", "demo-lunge": "dumbbell", "demo-dblsquat": "dumbbell",
+  "demo-dbrow": "dumbbell", "demo-lunge": "dumbbell", "demo-bulgarian": "dumbbell", "demo-dblsquat": "dumbbell",
   "demo-facepull": "machine", "demo-cablerow": "machine", "demo-legcurl": "machine", "demo-legext": "machine",
   "demo-pushdown": "machine", "demo-pecdeck": "machine", "demo-pulldown": "machine",
   "demo-pullup": "bodyweight", "demo-sissy": "bodyweight",
@@ -80,7 +80,7 @@ export const equipmentLabel: Record<EquipmentKind, string> = {
 };
 
 /** Básicos multiarticulares: los únicos que van a rangos bajos cuando el objetivo es fuerza. */
-const compoundIds = new Set(["demo-squat", "demo-bench", "demo-row", "demo-rdl", "demo-deadlift", "demo-ohp", "demo-hipthrust", "demo-legpress", "demo-pullup", "demo-pulldown", "demo-incline", "demo-dbrow", "demo-cablerow", "demo-lunge", "demo-dblsquat"]);
+const compoundIds = new Set(["demo-squat", "demo-bench", "demo-row", "demo-rdl", "demo-deadlift", "demo-ohp", "demo-hipthrust", "demo-legpress", "demo-pullup", "demo-pulldown", "demo-incline", "demo-dbrow", "demo-cablerow", "demo-lunge", "demo-bulgarian", "demo-dblsquat"]);
 
 /**
  * Rango por defecto según el objetivo elegido en las 3 preguntas iniciales.

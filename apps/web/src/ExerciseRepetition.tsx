@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
-export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck" | "sissy" | "dblsquat";
+export type Demonstration = "squat" | "bench" | "deadlift" | "row" | "legpress" | "conventional" | "pullup" | "pulldown" | "ohp" | "incline" | "pushdown" | "lunge" | "bulgarian" | "legext" | "legcurl" | "hipthrust" | "dbrow" | "cablerow" | "lateral" | "facepull" | "bbcurl" | "dbcurl" | "hammer" | "skull" | "pecdeck" | "sissy" | "dblsquat";
 export type ExerciseVisualMode = "movement" | "muscles";
 
 const media = {
@@ -122,6 +122,13 @@ const media = {
     label: "Zancada con mancuernas vista de perfil",
     duration: 4.1,
     equipment: "Un par de mancuernas",
+    focus: "Cuádriceps y glúteos",
+  },
+  bulgarian: {
+    folder: "/media/exercises/bulgarian-split-squat",
+    label: "Sentadilla búlgara con mancuernas, pie de atrás en banco y pie de adelante en step, vista de perfil",
+    duration: 3.8,
+    equipment: "Banco plano, step y un par de mancuernas",
     focus: "Cuádriceps y glúteos",
   },
   pushdown: {

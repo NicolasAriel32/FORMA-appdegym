@@ -1,4 +1,4 @@
-const CACHE_NAME = "forma-shell-v37";
+const CACHE_NAME = "forma-shell-v38";
 const EXERCISE_VIDEOS = new Set([
   "/media/exercises/squat-back-barbell/repetition-pilot.mp4",
   "/media/exercises/bench-press-barbell/repetition-pilot.mp4",
@@ -12,6 +12,7 @@ const EXERCISE_VIDEOS = new Set([
   "/media/exercises/incline-dumbbell-press/repetition-pilot.mp4",
   "/media/exercises/triceps-pushdown/repetition-pilot.mp4",
   "/media/exercises/dumbbell-lunge/repetition-pilot.mp4",
+  "/media/exercises/bulgarian-split-squat/repetition-pilot.mp4",
   "/media/exercises/leg-extension/repetition-pilot.mp4",
   "/media/exercises/lying-leg-curl/repetition-pilot.mp4",
   "/media/exercises/hip-thrust/repetition-pilot.mp4",
@@ -51,6 +52,7 @@ const EXERCISE_PHOTOS = [
   "/media/exercises/deadlift-conventional/photo.webp",
   "/media/exercises/dumbbell-curl/photo.webp",
   "/media/exercises/dumbbell-lunge/photo.webp",
+  "/media/exercises/bulgarian-split-squat/photo.webp",
   "/media/exercises/face-pull/photo.webp",
   "/media/exercises/goblet-double-squat/photo.webp",
   "/media/exercises/hammer-curl/photo.webp",

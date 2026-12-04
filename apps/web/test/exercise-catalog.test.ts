@@ -38,6 +38,11 @@ test("los nombres que vienen del catálogo real se asocian a la animación corre
   assert.equal(byName("Sissy squat en máquina"), "sissy");
   assert.equal(byName("Sentadillas doble con mancuerna"), "dblsquat");
   assert.equal(byName("Sentadilla doble"), "dblsquat");
+  assert.equal(byName("Sentadilla búlgara"), "bulgarian");
+  assert.equal(byName("Búlgaras con mancuernas"), "bulgarian");
+  assert.equal(byName("Bulgarian split squat"), "bulgarian");
+  assert.equal(byName("Sentadilla bulgara con banco y step"), "bulgarian");
+  assert.equal(byName("Split squat"), "lunge");
   assert.equal(byName("Sentadilla goblet"), undefined);
   assert.equal(byName("Sentadilla trasera con barra"), "squat");
   assert.equal(byName("Ejercicio inventado"), undefined);

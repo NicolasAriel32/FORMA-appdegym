@@ -1,0 +1,32 @@
+{
+  "exerciseId": "bulgarian-split-squat",
+  "name": "Sentadilla búlgara con mancuernas",
+  "assetVersion": "0.1.0-pilot",
+  "status": "pilot",
+  "phases": [
+    "top",
+    "mid",
+    "bottom"
+  ],
+  "targetMuscles": [
+    "Cuádriceps",
+    "Glúteo mayor"
+  ],
+  "secondaryMuscles": [
+    "Aductores",
+    "Isquiosurales",
+    "Core (equilibrio)"
+  ],
+  "equipment": [
+    "Banco plano",
+    "Step",
+    "Mancuernas"
+  ],
+  "camera": "side",
+  "resolution": "1008 × 672 MP4 y WebP",
+  "durationSeconds": 3.8,
+  "reviewedAt": null,
+  "reviewer": null,
+  "sourceBlend": null,
+  "notes": "Pie de atrás en banco plano y pie de adelante en step. La pose intermedia quedó cerca de la de abajo; si se regenera más a mitad de recorrido, reemplazar animation-02. photo.webp es un recorte del render hasta tener foto realista. Requiere revisión profesional."
+}

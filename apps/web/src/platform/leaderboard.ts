@@ -48,7 +48,44 @@ export function bestMarks(sets: ReadonlyArray<{ lift: LiftCode | undefined; load
 export type LeaderboardRow = { position: number; displayName: string; loadKg: number; repetitions: number; estimated1rm: number; recordedAt: string; isMe: boolean;
   /** Identificador público para reportar; null si la base todavía no tiene moderación. */
   ref: string | null };
-export type Athlete = { displayName: string; sex: AthleteSex | null; enabled: boolean };
+export type Athlete = { displayName: string; sex: AthleteSex | null; enabled: boolean;
+  /** Peso corporal para la fuerza relativa. Solo lo ve su dueño; undefined si la base todavía no lo soporta. */
+  bodyWeightKg?: number | null | undefined };
+
+export const MIN_BODY_WEIGHT_KG = 30;
+export const MAX_BODY_WEIGHT_KG = 300;
+
+/** Fuerza relativa: 1RM dividido el peso corporal, con dos decimales (150 kg / 75 kg = 2). */
+export function relativeStrength(oneRepMax: number, bodyWeightKg: number): number | null {
+  if (!(oneRepMax > 0) || !(bodyWeightKg >= MIN_BODY_WEIGHT_KG && bodyWeightKg <= MAX_BODY_WEIGHT_KG)) return null;
+  return Math.round((oneRepMax / bodyWeightKg) * 100) / 100;
+}
+
+export type RelativeRow = { position: number; displayName: string; ratio: number; estimated1rm: number; isMe: boolean; ref: string | null };
+
+/** Tabla de fuerza relativa. Devuelve null si la base todavía no tiene la función (migración 0013 sin aplicar). */
+export async function fetchRelativeLeaderboard(client: SupabaseClient, lift: LiftCode, sex: AthleteSex): Promise<RelativeRow[] | null> {
+  const { data, error } = await client.rpc("get_leaderboard_relative", { p_exercise: lift, p_sex: sex, p_limit: 100 });
+  if (error) {
+    if (error.code === "PGRST202" || /could not find the function/i.test(error.message)) return null;
+    throw new Error("No se pudo cargar el ranking.");
+  }
+  return (data as Array<Record<string, unknown>>).map((row) => ({
+    position: Number(row.rank_position),
+    displayName: String(row.display_name),
+    ratio: Number(row.relative_strength),
+    estimated1rm: Number(row.estimated_1rm),
+    isMe: row.is_me === true,
+    ref: typeof row.public_ref === "string" ? row.public_ref : null,
+  }));
+}
+
+/** Guarda (o borra con null) tu peso corporal para la tabla de fuerza relativa. */
+export async function saveBodyWeight(client: SupabaseClient, kg: number | null): Promise<void> {
+  if (kg !== null && !(kg >= MIN_BODY_WEIGHT_KG && kg <= MAX_BODY_WEIGHT_KG)) throw new Error(`Poné un peso entre ${MIN_BODY_WEIGHT_KG} y ${MAX_BODY_WEIGHT_KG} kg.`);
+  const { error } = await client.rpc("set_leaderboard_body_weight", { p_kg: kg === null ? null : Math.round(kg * 10) / 10 });
+  if (error) throw new Error("No se pudo guardar tu peso.");
+}
 
 export async function fetchLeaderboard(client: SupabaseClient, lift: LiftCode, sex: AthleteSex): Promise<LeaderboardRow[]> {
   const { data, error } = await client.rpc("get_leaderboard", { p_exercise: lift, p_sex: sex, p_limit: 100 });
@@ -74,11 +111,14 @@ export async function reportEntry(client: SupabaseClient, ref: string, reason: R
 }
 
 export async function fetchMyAthlete(client: SupabaseClient): Promise<Athlete | null> {
-  const { data, error } = await client.from("leaderboard_participants").select("display_name, sex, enabled").maybeSingle();
+  let { data, error } = await client.from("leaderboard_participants").select("display_name, sex, enabled, body_weight_kg").maybeSingle();
+  // Base sin la columna de peso (migración 0013 sin aplicar): se lee lo de antes.
+  if (error) ({ data, error } = await client.from("leaderboard_participants").select("display_name, sex, enabled").maybeSingle());
   if (error) throw new Error("No se pudo leer tu perfil del ranking.");
   if (data === null) return null;
-  const row = data as { display_name: string; sex: string | null; enabled: boolean };
-  return { displayName: row.display_name, sex: row.sex === "M" || row.sex === "F" ? row.sex : null, enabled: row.enabled };
+  const row = data as { display_name: string; sex: string | null; enabled: boolean; body_weight_kg?: number | string | null };
+  const weight = row.body_weight_kg === undefined ? undefined : row.body_weight_kg === null ? null : Number(row.body_weight_kg);
+  return { displayName: row.display_name, sex: row.sex === "M" || row.sex === "F" ? row.sex : null, enabled: row.enabled, bodyWeightKg: weight };
 }
 
 export async function joinLeaderboard(client: SupabaseClient, displayName: string, sex: AthleteSex): Promise<void> {

@@ -71,3 +71,36 @@ test("el ranking trae el identificador público y reportar llama a la función s
   await reportEntry(client, "ref-1", "name");
   assert.deepEqual(calls.at(-1), { name: "report_leaderboard_entry", args: { p_ref: "ref-1", p_reason: "name" } });
 });
+
+import { fetchMyAthlete, fetchRelativeLeaderboard, relativeStrength, saveBodyWeight } from "../src/platform/leaderboard.js";
+
+test("la fuerza relativa es el 1RM dividido el peso corporal", () => {
+  assert.equal(relativeStrength(150, 75), 2);
+  assert.equal(relativeStrength(150, 85), 1.76);
+  assert.equal(relativeStrength(170, 105), 1.62);
+  assert.equal(relativeStrength(150, 0), null);
+});
+
+test("la tabla relativa trae el cociente y se apaga sola si falta la migración", async () => {
+  const ok = { rpc: async () => ({ data: [{ rank_position: 1, display_name: "Ana", relative_strength: "1.80", estimated_1rm: "108", recorded_at: "x", is_me: true, public_ref: "r" }], error: null }) } as unknown as SupabaseClient;
+  assert.deepEqual(await fetchRelativeLeaderboard(ok, "squat", "F"), [{ position: 1, displayName: "Ana", ratio: 1.8, estimated1rm: 108, isMe: true, ref: "r" }]);
+  const missing = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }) } as unknown as SupabaseClient;
+  assert.equal(await fetchRelativeLeaderboard(missing, "squat", "F"), null);
+});
+
+test("guardar el peso valida el rango y redondea a 100 g", async () => {
+  const calls: unknown[] = [];
+  const client = { rpc: async (name: string, args: unknown) => { calls.push({ name, args }); return { data: null, error: null }; } } as unknown as SupabaseClient;
+  await saveBodyWeight(client, 80.26);
+  assert.deepEqual(calls[0], { name: "set_leaderboard_body_weight", args: { p_kg: 80.3 } });
+  await assert.rejects(saveBodyWeight(client, 12));
+});
+
+test("el perfil del ranking se lee aunque la base no tenga la columna de peso", async () => {
+  let attempt = 0;
+  const client = { from: () => ({ select: () => ({ maybeSingle: async () => {
+    attempt += 1;
+    return attempt === 1 ? { data: null, error: { message: "column does not exist" } } : { data: { display_name: "Nico", sex: "M", enabled: true }, error: null };
+  } }) }) } as unknown as SupabaseClient;
+  assert.deepEqual(await fetchMyAthlete(client), { displayName: "Nico", sex: "M", enabled: true, bodyWeightKg: undefined });
+});

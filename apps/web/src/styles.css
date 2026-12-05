@@ -651,3 +651,17 @@ h1, h2, h3 { text-wrap: balance; }
 .rx-order-hint p { margin: 0; color: #c9ccd8; font-size: .74rem; line-height: 1.5; }
 .rx-order-hint strong { color: #d9f3a0; }
 .rx-order-hint .secondary-button { justify-self: start; padding: 0 14px; }
+
+/* Series efectivas por grupo muscular. */
+.effective-card { display: grid; gap: 12px; }
+.effective-total { color: #c8ef72; font-size: 1.8rem; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.effective-rows { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.effective-rows li { display: grid; grid-template-columns: 72px 1fr 52px; align-items: center; gap: 10px; }
+.effective-group { color: #d7d8e2; font-size: .76rem; font-weight: 800; }
+.effective-bar { height: 10px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.06); }
+.effective-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f2cf66, #f08a76); }
+.effective-count { color: #f2f1fa; font-size: .86rem; font-variant-numeric: tabular-nums; text-align: right; }
+.effective-count small { color: #8d92a5; font-size: .68rem; font-weight: 800; }
+.effective-rows li.is-empty .effective-group, .effective-rows li.is-empty .effective-count { color: #6d7285; }
+.effective-help { margin: -4px 0 0; color: #b4b7c6; font-size: .76rem; line-height: 1.55; }
+.effective-help b { color: #f2f1fa; }

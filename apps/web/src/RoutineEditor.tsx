@@ -6,6 +6,7 @@ import { demonstrationFor, muscleGroupFor, muscleGroups, type MuscleGroup } from
 import { Icon } from "./Icon.js";
 import type { RepTarget } from "../../../packages/domain/src/overload.js";
 import { equipmentFor, equipmentLabel } from "./training.js";
+import { trainingZones, zoneForRange } from "../../../packages/domain/src/training-zones.js";
 import { describeRole, isRoleOrdered, roleLabel, sortByRole, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
 
 export type EditorExercise = { id: string; name: string; description: string };
@@ -125,12 +126,13 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
                   <span className="rx-target-edit">{editing ? "Listo" : "Cambiar"}</span>
                 </button>}
                 {demo && editing && <div className="rx-target-panel">
-                  <div className="rx-presets" role="group" aria-label="Rangos frecuentes">{presets.map((preset) => <button key={preset.label} type="button" aria-pressed={target.repMin === preset.repMin && target.repMax === preset.repMax} onClick={() => changeTarget(id, { repMin: preset.repMin, repMax: preset.repMax })}>{preset.label} <small>{preset.repMin}–{preset.repMax}</small></button>)}</div>
+                  <div className="rx-presets" role="group" aria-label="Rangos frecuentes">{presets.map((preset) => <button key={preset.label} type="button" aria-pressed={target.repMin === preset.repMin && target.repMax === preset.repMax} onClick={() => changeTarget(id, { repMin: preset.repMin, repMax: preset.repMax })}>{preset.label} <small>{preset.repMin}–{preset.repMax} · {zoneForRange(preset.repMin, preset.repMax).label.split(" · ")[0]}</small></button>)}</div>
                   <div className="rx-mini-steppers">
                     <MiniStepper label="Series" value={target.sets} onChange={(value) => changeTarget(id, { sets: value })} />
                     <MiniStepper label="Reps mín." value={target.repMin} onChange={(value) => changeTarget(id, { repMin: value })} />
                     <MiniStepper label="Reps máx." value={target.repMax} onChange={(value) => changeTarget(id, { repMax: value })} />
                   </div>
+                  <p className="rx-target-help"><strong>{zoneForRange(target.repMin, target.repMax).label}.</strong> {zoneForRange(target.repMin, target.repMax).zones.map((number) => trainingZones[number].title).join(" / ")}.</p>
                   <p className="rx-target-help">Con el mismo peso sumás repeticiones hasta hacer {target.repMax} en todas las series. Ahí FORMA te dice que subas y volvés a {target.repMin}.</p>
                 </div>}
               </li>;

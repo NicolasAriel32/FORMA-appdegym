@@ -16,7 +16,7 @@ import { effectiveSetsThisWeek } from "../../../packages/domain/src/training-zon
 import { bestOneRepMax, defaultRestByEffort, formatRest, REST_MAX_SECONDS, REST_MIN_SECONDS, recordSessions, restSecondsFor, restTableFor, suggestNext, type Effort, type GymEquipment, type RepTarget, type RestByEffort } from "../../../packages/domain/src/overload.js";
 import { roleFor } from "./exerciseRoles.js";
 import { alternativesFor, describeRole, roleHint, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
-import { alertRestEnded, notificationPermission, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
+import { cancelRestAlert, notificationPermission, readRunningRest, scheduleRestAlert, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
 import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym } from "./training.js";
 import { ExerciseProgress } from "./ExerciseProgress.js";
 import { GymSettings } from "./GymSettings.js";
@@ -44,6 +44,7 @@ import {
   listSessionsByOwner,
   openLocalDatabase,
   getWorkoutPlan,
+  saveWorkoutPlan,
   readPublishedCatalog,
   readCachedRoutines,
   saveCachedRoutines,
@@ -618,13 +619,19 @@ export default function App(): ReactElement {
 
   /** Cambia el ejercicio actual por otro del mismo patrón, conservando series y rango del plan. */
   function swapExercise(replacement: WorkoutExercise): void {
-    setWorkoutExercises((current) => current.map((exercise, index) => index !== currentExerciseIndex ? exercise : {
+    const next = workoutExercises.map((exercise, index) => index !== currentExerciseIndex ? exercise : {
       ...replacement,
       ...(exercise.targetSets !== undefined ? { targetSets: exercise.targetSets } : {}),
       ...(exercise.repMin !== undefined ? { repMin: exercise.repMin } : {}),
       ...(exercise.repMax !== undefined ? { repMax: exercise.repMax } : {}),
-    }));
+    });
+    setWorkoutExercises(next);
     setWorkoutMessage(`Cambiaste a ${replacement.name}. El resto del plan sigue igual.`);
+    // Con cuenta, el plan vive en el teléfono aparte de la pantalla: si no se guarda, al recargar volvería el ejercicio viejo.
+    if (activeWorkout !== null && localDatabase !== null) {
+      void saveWorkoutPlan(localDatabase, { sessionId: activeWorkout.id, name: workoutName, exercises: next })
+        .catch(() => setWorkoutMessage(`Cambiaste a ${replacement.name}, pero no se pudo guardar el cambio en el teléfono.`));
+    }
   }
 
   function goToNextExercise(): void {
@@ -803,18 +810,23 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
   const workoutVideoRef = useRef<HTMLVideoElement>(null);
   const resumeWorkoutVideo = useRef(false);
   const [restPrefs, setRestPrefs] = useState<RestByEffort>(() => readRestPrefs());
-  const [restSeconds, setRestSeconds] = useState(0);
-  const [restDeadline, setRestDeadline] = useState<number | null>(null);
-  const [restTotal, setRestTotal] = useState(0);
-  const [restEffort, setRestEffort] = useState<Effort | null>(null);
+  // Si volvés de otra pestaña con un descanso corriendo, se retoma donde estaba.
+  const [resumedRest] = useState(() => readRunningRest());
+  const [restSeconds, setRestSeconds] = useState(() => resumedRest === null ? 0 : Math.ceil((resumedRest.deadline - Date.now()) / 1000));
+  const [restDeadline, setRestDeadline] = useState<number | null>(resumedRest?.deadline ?? null);
+  const [restTotal, setRestTotal] = useState(resumedRest?.total ?? 0);
+  const [restEffort, setRestEffort] = useState<Effort | null>(resumedRest?.effort ?? null);
   const [alerts, setAlerts] = useState<AlertPermission>(() => notificationPermission());
   const restRunning = restDeadline !== null;
   // Lo que dice el aviso cuando termina el descanso; se actualiza en cada render.
   const restMessage = useRef({ title: "Descanso terminado", body: "" });
   const pendingSets = Math.max(target.sets - exerciseSets.length, 0);
-  restMessage.current = pendingSets > 0 || nextExercise === null
-    ? { title: "¡Descanso terminado!", body: `${currentExercise.name}: vamos con la serie ${exerciseSets.length + 1}.` }
-    : { title: "¡Descanso terminado!", body: `Seguí con ${nextExercise.name}.` };
+  restMessage.current = {
+    title: "¡Descanso terminado!",
+    body: pendingSets > 0 ? `${currentExercise.name}: vamos con la serie ${exerciseSets.length + 1}.`
+      : nextExercise !== null ? `Seguí con ${nextExercise.name}.`
+      : "Terminaste el plan. Finalizá la sesión cuando quieras.",
+  };
   const [setPending, setSetPending] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const accessory = role?.role === "accessory";
@@ -826,9 +838,9 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setRestSeconds(remaining);
       if (remaining === 0) {
+        // El aviso (vibración, sonido, notificación) lo dispara scheduleRestAlert, aunque esta pantalla no esté abierta.
         setRestDeadline(null);
         setRestEffort(null);
-        alertRestEnded(restMessage.current.title, restMessage.current.body);
       }
     }
     const timer = window.setInterval(refreshRest, 200);
@@ -840,24 +852,30 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
   }, [restDeadline]);
 
   function startRest(seconds: number, effort: Effort | null = null): void {
+    const deadline = Date.now() + seconds * 1000;
     setRestSeconds(seconds);
     setRestTotal(seconds);
     setRestEffort(effort);
-    setRestDeadline(Date.now() + seconds * 1000);
+    setRestDeadline(deadline);
+    scheduleRestAlert({ deadline, total: seconds, effort }, () => restMessage.current);
   }
 
   function adjustRest(deltaSeconds: number): void {
     if (restDeadline === null) return;
     const remaining = Math.max(0, Math.ceil((restDeadline - Date.now()) / 1000) + deltaSeconds);
     if (remaining === 0) { skipRest(); return; }
+    const total = Math.max(restTotal, remaining);
+    const deadline = Date.now() + remaining * 1000;
     setRestSeconds(remaining);
-    setRestTotal((total) => Math.max(total, remaining));
-    setRestDeadline(Date.now() + remaining * 1000);
+    setRestTotal(total);
+    setRestDeadline(deadline);
+    scheduleRestAlert({ deadline, total, effort: restEffort }, () => restMessage.current);
   }
 
   function skipRest(): void {
     setRestDeadline(null);
     setRestEffort(null);
+    cancelRestAlert();
   }
 
   function changeRestPrefs(next: RestByEffort): void {
@@ -897,8 +915,8 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       }
     }} onRemove={onRemoveSet} next={currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? { name: nextExercise.name, onGo: () => { skipRest(); onNextExercise(); window.scrollTo({ top: 0, behavior: "smooth" }); } } : undefined} />
     {!restRunning && <WorkoutRest prefs={restPrefs} accessory={accessory} alerts={alerts} onChange={changeRestPrefs} onStart={(effort) => { primeRestSound(); startRest(restSecondsFor(effort, restPrefs, accessory), effort); }} onEnableAlerts={() => void enableAlerts()} />}
-    <button className="secondary-button finish-button" type="button" disabled={setPending} onClick={onFinish}>Finalizar sesión</button>
-    {onDiscard && <button className={`text-button discard-button ${confirmDiscard ? "is-confirming" : ""}`} type="button" disabled={setPending} onClick={() => { if (confirmDiscard) onDiscard(); else setConfirmDiscard(true); }} onBlur={() => setConfirmDiscard(false)}>{confirmDiscard ? "¿Seguro? Tocá de nuevo para descartar sin guardar" : "Descartar sesión"}</button>}</section>{currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? <button className="next-exercise-card" type="button" disabled={setPending} onClick={() => {
+    <button className="secondary-button finish-button" type="button" disabled={setPending} onClick={() => { skipRest(); onFinish(); }}>Finalizar sesión</button>
+    {onDiscard && <button className={`text-button discard-button ${confirmDiscard ? "is-confirming" : ""}`} type="button" disabled={setPending} onClick={() => { if (confirmDiscard) { skipRest(); onDiscard(); } else setConfirmDiscard(true); }} onBlur={() => setConfirmDiscard(false)}>{confirmDiscard ? "¿Seguro? Tocá de nuevo para descartar sin guardar" : "Descartar sesión"}</button>}</section>{currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? <button className="next-exercise-card" type="button" disabled={setPending} onClick={() => {
       skipRest();
       onNextExercise();
       window.scrollTo({ top: 0, behavior: "smooth" });

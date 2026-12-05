@@ -6,6 +6,8 @@ import {
   applySyncChanges,
   getOutboxOperation,
   getSession,
+  getWorkoutPlan,
+  saveWorkoutPlan,
   getSyncMetadata,
   listOutboxOperations,
   listCachedExercises,
@@ -197,6 +199,18 @@ test("a pulled set removal deletes the set once and tolerates repeats", async ()
     ] });
     await applySyncChanges(database, { scopeId: "user-1", fromCursor: "2", nextCursor: "3", changes: [change("3", 3, { kind: "workout_set_removed", sessionId: "session-1", setId: "set-1" })] });
     assert.equal((await getSession(database, "session-1"))?.sets.length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test("el plan de la sesión se puede reemplazar al cambiar un ejercicio", async () => {
+  const database = await openLocalDatabase(indexedDB, `forma-test-${randomUUID()}`);
+  try {
+    const sessionId = "session-plan" as WorkoutSession["id"];
+    await saveWorkoutPlan(database, { sessionId, name: "Piernas", exercises: [{ id: "prensa", name: "Prensa 45°", muscle: "", color: "violet" }] });
+    await saveWorkoutPlan(database, { sessionId, name: "Piernas", exercises: [{ id: "bulgara", name: "Sentadilla búlgara", muscle: "", color: "violet", targetSets: 3 }] });
+    assert.deepEqual((await getWorkoutPlan(database, sessionId))?.exercises.map((exercise) => exercise.id), ["bulgara"]);
   } finally {
     database.close();
   }

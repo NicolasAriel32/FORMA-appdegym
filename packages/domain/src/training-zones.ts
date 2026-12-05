@@ -25,13 +25,21 @@ export function zoneForPercent(percent: number): ZoneNumber {
   return 4;
 }
 
+/**
+ * Zona según las repeticiones. Epley subestima la caída del % en series muy largas
+ * (25 repeticiones ≈ 55 %), así que desde 25 se usa directamente la zona 4 del material.
+ */
+export function zoneForReps(repetitions: number): ZoneNumber {
+  return repetitions >= 25 ? 4 : zoneForPercent(percentForReps(repetitions));
+}
+
 export type RangeZone = { zones: ZoneNumber[]; minPct: number; maxPct: number; label: string };
 
 /** "Zona 2–3 · ≈ 71–79 % del RM" para un rango de repeticiones como 8–12. */
 export function zoneForRange(repMin: number, repMax: number): RangeZone {
   const maxPct = percentForReps(Math.min(repMin, repMax));
   const minPct = percentForReps(Math.max(repMin, repMax));
-  const zones = [...new Set([zoneForPercent(maxPct), zoneForPercent(minPct)])].sort() as ZoneNumber[];
+  const zones = [...new Set([zoneForReps(Math.min(repMin, repMax)), zoneForReps(Math.max(repMin, repMax))])].sort() as ZoneNumber[];
   const name = zones.length === 1 ? `Zona ${zones[0]}` : `Zona ${zones[0]}–${zones[zones.length - 1]}`;
   const pct = minPct === maxPct ? `${minPct} %` : `${minPct}–${maxPct} %`;
   return { zones, minPct, maxPct, label: `${name} · ≈ ${pct} del RM` };

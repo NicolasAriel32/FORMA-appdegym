@@ -1,7 +1,7 @@
 // Aviso de fin de descanso: vibración, un pitido corto y, si la app quedó en segundo plano,
 // una notificación del sistema. Todo es "mejor esfuerzo": si el teléfono congela la página
 // (pantalla bloqueada mucho rato, ahorro de batería), el navegador no deja avisar a tiempo.
-import { sanitizeRestByEffort, type RestByEffort } from "../../../packages/domain/src/overload.js";
+import { sanitizeRestByEffort, type Effort, type RestByEffort } from "../../../packages/domain/src/overload.js";
 
 export const restPrefsKey = "forma.rest-by-effort.v1";
 export type AlertPermission = "unsupported" | "default" | "granted" | "denied";
@@ -76,4 +76,39 @@ export function alertRestEnded(title: string, body: string): void {
   try { navigator.vibrate?.(pattern); } catch { /* sin vibración (iPhone no la permite en la web) */ }
   beep();
   if (typeof document !== "undefined" && document.visibilityState === "hidden") void showSystemNotification(title, body);
+}
+
+// El descanso en curso vive fuera de la pantalla de Entrenar: si cambiás de pestaña sigue corriendo,
+// avisa igual al terminar y al volver se ve el tiempo que queda.
+
+export const runningRestKey = "forma.rest-running.v1";
+export type RunningRest = { deadline: number; total: number; effort: Effort | null };
+
+let restTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function readRunningRest(now = Date.now()): RunningRest | null {
+  try {
+    const value = JSON.parse(safeStorage()?.getItem(runningRestKey) ?? "null") as Partial<RunningRest> | null;
+    if (value === null || typeof value.deadline !== "number" || typeof value.total !== "number" || value.deadline <= now) return null;
+    const effort = value.effort === "easy" || value.effort === "ok" || value.effort === "hard" ? value.effort : null;
+    return { deadline: value.deadline, total: value.total, effort };
+  } catch { return null; }
+}
+
+/** Arranca (o reprograma) el aviso. message se consulta al terminar, así dice la serie que toca en ese momento. */
+export function scheduleRestAlert(rest: RunningRest, message: () => { title: string; body: string }): void {
+  cancelRestAlert();
+  try { safeStorage()?.setItem(runningRestKey, JSON.stringify(rest)); } catch { /* sigue en memoria */ }
+  restTimer = setTimeout(() => {
+    restTimer = null;
+    try { safeStorage()?.removeItem(runningRestKey); } catch { /* nada */ }
+    const { title, body } = message();
+    alertRestEnded(title, body);
+  }, Math.max(0, rest.deadline - Date.now()));
+}
+
+export function cancelRestAlert(): void {
+  if (restTimer !== null) clearTimeout(restTimer);
+  restTimer = null;
+  try { safeStorage()?.removeItem(runningRestKey); } catch { /* nada */ }
 }

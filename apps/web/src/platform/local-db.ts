@@ -171,6 +171,13 @@ export async function getWorkoutPlan(database: LocalDatabase, sessionId: Session
   return plan;
 }
 
+/** Reemplaza el plan guardado de una sesión (por ejemplo, al cambiar un ejercicio por otro similar). */
+export async function saveWorkoutPlan(database: LocalDatabase, plan: WorkoutPlanSnapshot): Promise<void> {
+  const transaction = database.raw.transaction(LOCAL_STORE_NAMES.workoutPlans, "readwrite");
+  transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans).put(plan);
+  await transactionComplete(transaction);
+}
+
 export async function getSession(
   database: LocalDatabase,
   sessionId: string,

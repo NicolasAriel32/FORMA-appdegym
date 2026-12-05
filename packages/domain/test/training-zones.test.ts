@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveSetsThisWeek, isEffectiveSet, percentForReps, percentOfMax, startOfWeek, zoneForPercent, zoneForRange } from "../src/training-zones.js";
+import { zoneForReps, effectiveSetsThisWeek, isEffectiveSet, percentForReps, percentOfMax, startOfWeek, zoneForPercent, zoneForRange } from "../src/training-zones.js";
 
 test("el % del RM sale de las repeticiones (Epley)", () => {
   assert.equal(percentForReps(1), 100);
@@ -51,4 +51,10 @@ test("cuenta series efectivas por grupo desde el lunes", () => {
     { group: "Otros", effective: 1, easy: 0, unmarked: 0 },
     { group: "Pecho", effective: 1, easy: 0, unmarked: 1 },
   ]);
+});
+
+test("desde 25 repeticiones es zona 4, como en el material", () => {
+  assert.equal(zoneForReps(20), 3);
+  assert.equal(zoneForReps(25), 4);
+  assert.equal(zoneForRange(15, 25).label.startsWith("Zona 3–4"), true);
 });

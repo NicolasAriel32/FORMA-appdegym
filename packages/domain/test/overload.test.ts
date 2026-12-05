@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { estimateOneRepMax, exerciseTimeline, nearestLoadAtOrBelow, recordSessions, stepLoad, suggestNext, tipAfterSet, type ExerciseSessionLog, type GymEquipment, type RepTarget } from "../src/overload.js";
+import { defaultRestByEffort, estimateOneRepMax, formatRest, restSecondsFor, sanitizeRestByEffort, exerciseTimeline, nearestLoadAtOrBelow, recordSessions, stepLoad, suggestNext, tipAfterSet, type ExerciseSessionLog, type GymEquipment, type RepTarget } from "../src/overload.js";
 import { computeProgression, XP_PER_RECORD } from "../src/progression.js";
 
 // El gimnasio de referencia: mancuernas y discos reales.
@@ -149,4 +149,19 @@ test("rangos altos y ejercicios sin peso también tienen curva y récords", () =
   assert.equal(reps.unit, "reps");
   assert.deepEqual(reps.points.map((point) => point.value), [6, 8, 7]);
   assert.equal(recordSessions(pullups).length, 1);
+});
+
+test("el descanso depende de cuánto quedó en reserva", () => {
+  assert.equal(restSecondsFor("easy"), 120, "sobraban 3 o más: 2 minutos");
+  assert.equal(restSecondsFor("ok"), 210, "quedaban 1 o 2: 3 minutos y medio");
+  assert.equal(restSecondsFor("hard"), 300, "al límite: 5 minutos");
+  assert.equal(restSecondsFor("ok", { easy: 90, ok: 180, hard: 360 }), 180, "respeta lo que ajustó la persona");
+  assert.equal(formatRest(210), "3:30");
+  assert.equal(formatRest(300), "5:00");
+});
+
+test("los tiempos de descanso guardados se sanean", () => {
+  assert.deepEqual(sanitizeRestByEffort(null), defaultRestByEffort);
+  assert.deepEqual(sanitizeRestByEffort({ easy: "x", ok: 5, hard: 99999 }), { easy: 120, ok: 30, hard: 600 });
+  assert.deepEqual(sanitizeRestByEffort({ easy: 100, ok: 200, hard: 290 }), { easy: 105, ok: 195, hard: 285 });
 });

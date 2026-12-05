@@ -1,4 +1,4 @@
-const CACHE_NAME = "forma-shell-v38";
+const CACHE_NAME = "forma-shell-v39";
 const EXERCISE_VIDEOS = new Set([
   "/media/exercises/squat-back-barbell/repetition-pilot.mp4",
   "/media/exercises/bench-press-barbell/repetition-pilot.mp4",
@@ -176,6 +176,17 @@ async function serveExerciseVideo(request, path) {
     },
   });
 }
+
+// Tocar el aviso de "descanso terminado" vuelve a la app abierta (o la abre si se cerró).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = windows.find((client) => "focus" in client);
+    if (open) return open.focus();
+    return self.clients.openWindow("/");
+  })());
+});
 
 // Botón "Descargar ejercicios": la app pide el estado o la descarga por un MessageChannel.
 self.addEventListener("message", (event) => {

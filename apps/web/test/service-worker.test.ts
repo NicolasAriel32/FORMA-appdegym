@@ -73,3 +73,9 @@ test("download-media message saves every exercise video and poster, then reports
   assert.equal(status!.savedExercises, videos);
   assert.equal(status!.exercises, videos);
 });
+
+test("tocar el aviso de fin de descanso vuelve a la app", () => {
+  assert.match(serviceWorker, /addEventListener\("notificationclick"/);
+  assert.match(serviceWorker, /client\.focus|open\.focus\(\)/);
+  assert.match(serviceWorker, /clients\.openWindow\("\/"\)/);
+});

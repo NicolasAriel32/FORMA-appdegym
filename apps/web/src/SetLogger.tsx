@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 import "./set-logger.css";
 import { Icon } from "./Icon.js";
+import { isEffectiveSet, percentOfMax, trainingZones, zoneForRange } from "../../../packages/domain/src/training-zones.js";
 import { formatRest, restSecondsFor, stepLoad, tipAfterSet, type Effort, type RestByEffort, type EquipmentKind, type GymEquipment, type RepTarget, type Suggestion } from "../../../packages/domain/src/overload.js";
 
 export type LoggedSet = { id: string; loadKg: number; repetitions: number; effort?: Effort | undefined };
@@ -22,6 +23,8 @@ type Props = {
   gym: GymEquipment;
   /** Qué hacer hoy según la vez pasada (doble progresión). */
   suggestion: Suggestion;
+  /** Mejor 1RM estimado de este ejercicio (Epley); null si todavía no hay historial. */
+  oneRepMax?: number | null | undefined;
   sets: LoggedSet[];
   disabled: boolean;
   rest: RestState;
@@ -72,7 +75,7 @@ function setLabel(kind: EquipmentKind, loadKg: number, repetitions: number): str
 }
 
 /** Montalo con key={exerciseId}: cada ejercicio arranca con su propia planilla. */
-export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, disabled, rest, restByEffort, onComplete, onRemove, next }: Props): ReactElement {
+export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax = null, sets, disabled, rest, restByEffort, onComplete, onRemove, next }: Props): ReactElement {
   const [extraRows, setExtraRows] = useState(0);
   const last = sets.at(-1);
   const startLoad = suggestion.loadKg ?? (kind === "bodyweight" ? 0 : null);
@@ -96,6 +99,9 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
   const goalLoad = suggestion.loadKg ?? loadValue;
   const preview = goalLoad !== null ? `Objetivo: ${setLabel(kind, goalLoad, suggestion.reps)}` : `Objetivo: ${target.repMin}–${target.repMax} reps`;
   const plates = kind === "machine" && loadValue !== null && loadValue > 0 && gym.machinePlateKg > 0 ? loadValue / gym.machinePlateKg : null;
+  const zone = zoneForRange(target.repMin, target.repMax);
+  const effective = sets.filter(isEffectiveSet).length;
+  const goalPct = goalLoad !== null && kind !== "bodyweight" ? percentOfMax(goalLoad, oneRepMax) : null;
   const tone = suggestion.kind === "increase" ? "up" : suggestion.kind === "decrease" || suggestion.kind === "deload" ? "down" : suggestion.kind === "first" ? "first" : "hold";
 
   function changeLoad(direction: 1 | -1): void {
@@ -150,17 +156,20 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
     <section className={`sl-coach is-${tone}${sets.length > 0 ? " is-compact" : ""}`} aria-label="Objetivo de hoy">
       <span className="sl-coach-kicker">OBJETIVO DE HOY · {target.sets} × {target.repMin}–{target.repMax} REPS</span>
       <strong className="sl-coach-title">{suggestion.title}</strong>
+      <span className="sl-zone">{zone.label}</span>
+      {goalPct !== null && oneRepMax !== null && <small className="sl-zone-today">{formatKg(goalLoad!)} kg es ≈ {goalPct} % de tu RM estimado ({formatKg(oneRepMax)} kg)</small>}
       {previousSets.length > 0 && sets.length === 0 && <div className="sl-coach-last">
         <span>La vez pasada</span>
         <ol aria-label="Series de la vez pasada">{previousSets.map((set, index) => <li key={index}><i className={`sl-effort-dot is-${set.effort ?? "none"}`} aria-hidden="true" />{setLabel(kind, set.loadKg, set.repetitions)}</li>)}</ol>
       </div>}
       <button type="button" className="sl-coach-why" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>¿Por qué? <Icon name={whyOpen ? "up" : "down"} size={13} /></button>
       {whyOpen && <p className="sl-coach-reason">{suggestion.reason}</p>}
+      {whyOpen && <p className="sl-coach-reason">{zone.zones.map((number) => `Zona ${number} (${trainingZones[number].title.toLocaleLowerCase("es")}): ${trainingZones[number].detail}`).join(" ")} Para que la serie cuente como efectiva, terminá con 1 o 2 en reserva o al límite.</p>}
     </section>
 
     <header className="sl-summary">
       <div className="sl-dots" aria-hidden="true">{Array.from({ length: planned }, (_, index) => <span key={index} className={index < sets.length ? `is-done is-${sets[index]?.effort ?? "none"}` : index === sets.length ? "is-now" : undefined} />)}</div>
-      <p><strong>{sets.length} de {planned}</strong> series{volume > 0 ? <> · <strong>{formatKg(volume)} kg</strong> levantados</> : null}</p>
+      <p><strong>{sets.length} de {planned}</strong> series{effective > 0 ? <> · <strong>{effective}</strong> {effective === 1 ? "efectiva" : "efectivas"}</> : null}{volume > 0 ? <> · <strong>{formatKg(volume)} kg</strong></> : null}</p>
     </header>
 
     {sets.length > 0 && <ol className="sl-done" aria-label="Series completadas">

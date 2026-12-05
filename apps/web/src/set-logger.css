@@ -156,3 +156,5 @@
 .workout-technique-panel #workout-technique-body[hidden] { display: none; }
 /* El descanso flota sobre la barra de abajo: dejamos lugar para que no tape la última serie. */
 .sl.has-rest { padding-bottom: 104px; }
+.sl-zone { justify-self: start; padding: 3px 9px; border-radius: 99px; color: #cfd2de; background: rgba(9, 10, 18, .45); font-size: .68rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.sl-zone-today { color: #9da1b3; font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; }

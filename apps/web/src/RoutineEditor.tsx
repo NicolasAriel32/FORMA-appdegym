@@ -6,6 +6,7 @@ import { demonstrationFor, muscleGroupFor, muscleGroups, type MuscleGroup } from
 import { Icon } from "./Icon.js";
 import type { RepTarget } from "../../../packages/domain/src/overload.js";
 import { equipmentFor, equipmentLabel } from "./training.js";
+import { describeRole, isRoleOrdered, roleLabel, sortByRole, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
 
 export type EditorExercise = { id: string; name: string; description: string };
 
@@ -24,6 +25,8 @@ type Props = {
   online: boolean;
   onClose: () => void;
   onSave: (name: string, description: string, exerciseIds: string[], targets: Record<string, RepTarget>) => void;
+  /** Tipo de cada ejercicio (básico, secundario, accesorio) para sugerir el orden. */
+  roleOf?: (exercise: { id: string; name: string }) => RoleInfo | undefined;
 };
 
 const presets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> = [
@@ -32,7 +35,7 @@ const presets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> 
   { label: "Resistencia", repMin: 12, repMax: 15 },
 ];
 
-export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, initialTargets = {}, targetDefaults = () => ({ sets: 3, repMin: 8, repMax: 12 }), message, exercises, saving, online, onClose, onSave }: Props): ReactElement {
+export function RoutineEditor({ mode, initialName, initialDescription, initialExerciseIds, initialTargets = {}, targetDefaults = () => ({ sets: 3, repMin: 8, repMax: 12 }), message, exercises, saving, online, onClose, onSave, roleOf = () => undefined }: Props): ReactElement {
   const demo = mode === "demo";
   const [targets, setTargets] = useState<Record<string, RepTarget>>(initialTargets);
   const [openTarget, setOpenTarget] = useState<string | null>(null);
@@ -78,6 +81,9 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
     return next;
   });
 
+  const roleById = (id: string) => { const exercise = byId.get(id); return exercise === undefined ? undefined : roleOf(exercise); };
+  const ordered = isRoleOrdered(selected, roleById);
+
   const canSave = !saving && (demo || online) && name.trim().length > 0 && (!demo || selected.length > 0);
   const saveLabel = saving ? "Guardando…" : mode === "edit" ? "Guardar cambios" : "Crear rutina";
 
@@ -96,7 +102,10 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
           <div className="rx-heading"><h3 id="rx-plan-title">Tu rutina</h3><span className="rx-count" aria-label={`${selected.length} ejercicios elegidos`}>{selected.length}</span></div>
           {selected.length === 0
             ? <p className="rx-empty">Tocá los ejercicios de abajo y se suman acá en el orden en que los elijas.</p>
-            : <ol className="rx-order">{selected.map((id, index) => {
+            : <>{!ordered && <div className="rx-order-hint" role="status">
+              <p><strong>Sugerencia:</strong> primero los básicos, después los secundarios y al final los accesorios. Los básicos piden más técnica y energía, conviene hacerlos frescos.</p>
+              <button type="button" className="secondary-button" onClick={() => setSelected((current) => sortByRole(current, roleById))}>Ordenar así</button>
+            </div>}<ol className="rx-order">{selected.map((id, index) => {
               const exercise = byId.get(id);
               if (exercise === undefined) return null;
               const photo = exercisePhotoFor(demonstrationFor(exercise));
@@ -105,7 +114,7 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
               return <li key={id} className={id === lastAdded ? "is-new" : undefined}>
                 <span className="rx-position">{index + 1}</span>
                 {photo ? <img src={photo} alt="" width={240} height={240} /> : <span className="rx-thumb-fallback"><Icon name="train" size={16} /></span>}
-                <span className="rx-order-name"><strong>{exercise.name}</strong><small>{exercise.description}</small></span>
+                <span className="rx-order-name"><strong>{exercise.name}</strong><small>{exercise.description}</small>{(() => { const role = roleOf(exercise); return role && <span className={`role-chip is-${role.role}`} title={describeRole(role)}>{roleLabel[role.role]}</span>; })()}</span>
                 <span className="rx-order-actions">
                   <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Subir ${exercise.name}`}><Icon name="up" size={16} /></button>
                   <button type="button" onClick={() => move(index, 1)} disabled={index === selected.length - 1} aria-label={`Bajar ${exercise.name}`}><Icon name="down" size={16} /></button>
@@ -125,7 +134,7 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
                   <p className="rx-target-help">Con el mismo peso sumás repeticiones hasta hacer {target.repMax} en todas las series. Ahí FORMA te dice que subas y volvés a {target.repMin}.</p>
                 </div>}
               </li>;
-            })}</ol>}
+            })}</ol></>}
         </section>
 
         <section className="rx-library" aria-labelledby="rx-library-title">

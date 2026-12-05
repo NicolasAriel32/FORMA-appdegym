@@ -74,9 +74,18 @@ export function sanitizeRestByEffort(value: unknown): RestByEffort {
   };
 }
 
+/** Los accesorios aíslan un músculo y cansan menos el sistema nervioso: descansan un 30 % menos. */
+export const ACCESSORY_REST_FACTOR = 0.7;
+
 /** Segundos de descanso después de una serie marcada con ese esfuerzo. */
-export function restSecondsFor(effort: Effort, rest: RestByEffort = defaultRestByEffort): number {
-  return clampRest(rest[effort], defaultRestByEffort[effort]);
+export function restSecondsFor(effort: Effort, rest: RestByEffort = defaultRestByEffort, accessory = false): number {
+  const base = clampRest(rest[effort], defaultRestByEffort[effort]);
+  return accessory ? clampRest(base * ACCESSORY_REST_FACTOR, base) : base;
+}
+
+/** Los tres tiempos que tocan para un ejercicio (accesorio o no). */
+export function restTableFor(rest: RestByEffort, accessory: boolean): RestByEffort {
+  return { easy: restSecondsFor("easy", rest, accessory), ok: restSecondsFor("ok", rest, accessory), hard: restSecondsFor("hard", rest, accessory) };
 }
 
 /** "3:30" para mostrar en botones y tarjetas. */

@@ -1,3 +1,4 @@
+-- Aplicada en Supabase el 2026-12-05 (leaderboard_relative_strength).
 -- Fuerza relativa (material de educación física): 1RM estimado dividido el peso corporal.
 -- Sirve para comparar a personas de distinto peso en un mismo ejercicio.
 -- * El peso corporal es opcional y solo lo lee su dueño (la política participants_read_own ya lo limita).

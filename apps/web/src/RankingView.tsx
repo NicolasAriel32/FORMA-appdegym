@@ -344,7 +344,7 @@ function BodyWeightPanel({ athlete, me, liftName, missing, online, onSave }: { a
 
   return <form className="rk-join" onSubmit={(event) => { event.preventDefault(); if (valid) void submit(kg); }}>
     <h2>Entrá en la tabla relativa</h2>
-    <p className="rk-bw-help">Cargá tu peso corporal actual. No se muestra a nadie: solo se publica el resultado de dividir tu 1RM por tu peso. Igual, quien vea tu marca y tu fuerza relativa podría calcularlo aproximadamente.</p>
+    <p className="rk-bw-help">Cargá tu peso corporal actual. No se muestra a nadie: solo se publica el resultado de dividir tu 1RM por tu peso.</p>
     <label>Peso corporal (kg)<input value={value} onChange={(event) => { setValue(event.target.value); setError(null); }} inputMode="decimal" placeholder="Ej. 78,5" autoComplete="off" /></label>
     {error && <p className="form-error" role="alert">{error}</p>}
     <button type="submit" className="primary-button full-button" disabled={!valid || busy || !online}>{busy ? "Guardando…" : saved === null ? "Entrar en la tabla" : "Guardar peso"}</button>

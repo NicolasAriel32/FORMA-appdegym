@@ -2,10 +2,18 @@ import { useState } from "react";
 import type { ReactElement } from "react";
 import "./set-logger.css";
 import { Icon } from "./Icon.js";
-import { stepLoad, tipAfterSet, type Effort, type EquipmentKind, type GymEquipment, type RepTarget, type Suggestion } from "../../../packages/domain/src/overload.js";
+import { formatRest, restSecondsFor, stepLoad, tipAfterSet, type Effort, type RestByEffort, type EquipmentKind, type GymEquipment, type RepTarget, type Suggestion } from "../../../packages/domain/src/overload.js";
 
 export type LoggedSet = { id: string; loadKg: number; repetitions: number; effort?: Effort | undefined };
-export type RestState = { running: boolean; seconds: number; total: number; onAdjust: (deltaSeconds: number) => void; onSkip: () => void };
+export type RestState = {
+  running: boolean; seconds: number; total: number;
+  /** Con qué esfuerzo se marcó la serie que disparó este descanso. */
+  effort: Effort | null;
+  onAdjust: (deltaSeconds: number) => void; onSkip: () => void;
+  /** Permiso para avisar con notificación cuando la app queda en segundo plano. */
+  alerts: "unsupported" | "default" | "granted" | "denied";
+  onEnableAlerts: () => void;
+};
 
 type Props = {
   exerciseId: string;
@@ -17,6 +25,8 @@ type Props = {
   sets: LoggedSet[];
   disabled: boolean;
   rest: RestState;
+  /** Segundos de descanso que tocan después de cada esfuerzo. */
+  restByEffort: RestByEffort;
   onComplete: (loadKg: number, repetitions: number, effort: Effort) => Promise<boolean>;
   onRemove: (setId: string) => Promise<boolean>;
   /** Nombre del siguiente ejercicio y cómo ir; sin siguiente, el botón no aparece. */
@@ -62,7 +72,7 @@ function setLabel(kind: EquipmentKind, loadKg: number, repetitions: number): str
 }
 
 /** Montalo con key={exerciseId}: cada ejercicio arranca con su propia planilla. */
-export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, disabled, rest, onComplete, onRemove, next }: Props): ReactElement {
+export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, disabled, rest, restByEffort, onComplete, onRemove, next }: Props): ReactElement {
   const [extraRows, setExtraRows] = useState(0);
   const last = sets.at(-1);
   const startLoad = suggestion.loadKg ?? (kind === "bodyweight" ? 0 : null);
@@ -71,7 +81,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
-  const [whyOpen, setWhyOpen] = useState(suggestion.kind !== "add_reps");
+  const [whyOpen, setWhyOpen] = useState(false);
 
   const planned = Math.max(target.sets + extraRows, sets.length);
   const upcoming = Math.max(planned - sets.length - 1, 0);
@@ -136,11 +146,11 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
     setExtraRows((current) => Math.max(current - 1, sets.length - target.sets));
   }
 
-  return <section className="sl" aria-label="Registro de series">
-    <section className={`sl-coach is-${tone}`} aria-label="Objetivo de hoy">
+  return <section className={`sl${rest.running ? " has-rest" : ""}`} aria-label="Registro de series">
+    <section className={`sl-coach is-${tone}${sets.length > 0 ? " is-compact" : ""}`} aria-label="Objetivo de hoy">
       <span className="sl-coach-kicker">OBJETIVO DE HOY · {target.sets} × {target.repMin}–{target.repMax} REPS</span>
       <strong className="sl-coach-title">{suggestion.title}</strong>
-      {previousSets.length > 0 && <div className="sl-coach-last">
+      {previousSets.length > 0 && sets.length === 0 && <div className="sl-coach-last">
         <span>La vez pasada</span>
         <ol aria-label="Series de la vez pasada">{previousSets.map((set, index) => <li key={index}><i className={`sl-effort-dot is-${set.effort ?? "none"}`} aria-hidden="true" />{setLabel(kind, set.loadKg, set.repetitions)}</li>)}</ol>
       </div>}
@@ -166,13 +176,14 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
     {rest.running && <div className="sl-rest" role="timer" aria-live="off" aria-label="Descanso">
       <div className="sl-rest-bar"><span style={{ width: `${Math.min(100, (rest.seconds / Math.max(rest.total, 1)) * 100)}%` }} /></div>
       <div className="sl-rest-row">
-        <div><span className="sl-rest-label">Descanso</span><strong>{Math.floor(rest.seconds / 60)}:{String(rest.seconds % 60).padStart(2, "0")}</strong></div>
+        <div><span className="sl-rest-label">Descanso{rest.effort ? ` · ${effortOptions.find((option) => option.value === rest.effort)?.label}` : ""}{hasActive ? ` · sigue serie ${activeNumber}` : ""}</span><strong>{formatRest(rest.seconds)}</strong></div>
         <div className="sl-rest-actions">
           <button type="button" onClick={() => rest.onAdjust(-15)} aria-label="Restar 15 segundos">−15</button>
           <button type="button" onClick={() => rest.onAdjust(15)} aria-label="Sumar 15 segundos">+15</button>
           <button type="button" className="sl-rest-skip" onClick={rest.onSkip}><Icon name="skip" size={14} /> Saltar</button>
         </div>
       </div>
+      {rest.alerts === "default" && <button type="button" className="sl-rest-alerts" onClick={rest.onEnableAlerts}>Avisarme con una notificación si salgo de la app</button>}
     </div>}
 
     {hasActive ? <div className="sl-active">
@@ -189,7 +200,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
           <label htmlFor={`sl-load-${exerciseId}`}>{loadLabels[kind]}</label>
           <div className="sl-stepper-row">
             <button type="button" onClick={() => changeLoad(-1)} aria-label="Peso anterior disponible"><Icon name="minus" size={18} /></button>
-            <input id={`sl-load-${exerciseId}`} className={load.length > 3 ? "is-long" : undefined} value={load} onChange={(event) => { setLoad(event.target.value); setError(null); }} inputMode="decimal" placeholder="0" autoComplete="off" />
+            <input id={`sl-load-${exerciseId}`} className={load.length >= 3 ? "is-long" : undefined} value={load} onChange={(event) => { setLoad(event.target.value); setError(null); }} inputMode="decimal" placeholder="0" autoComplete="off" />
             <button type="button" onClick={() => changeLoad(1)} aria-label="Siguiente peso disponible"><Icon name="plus" size={18} /></button>
           </div>
           {plates !== null && <small className="sl-stepper-hint">≈ {formatKg(Math.round(plates * 10) / 10)} placas de {formatKg(gym.machinePlateKg)}</small>}
@@ -208,7 +219,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
       <fieldset className="sl-effort" disabled={busy || disabled}>
         <legend>{busy ? "Guardando…" : `¿Cómo salió la serie ${activeNumber}? Tocá para guardarla`}</legend>
         {effortOptions.map((option) => <button key={option.value} type="button" className={`sl-effort-button is-${option.value}`} onClick={() => void complete(option.value)}>
-          <i aria-hidden="true" /><strong>{option.label}</strong><small>{option.hint}</small>
+          <i aria-hidden="true" /><strong>{option.label}</strong><small>{option.hint}</small><span className="sl-effort-rest">Descanso {formatRest(restSecondsFor(option.value, restByEffort))}</span>
         </button>)}
       </fieldset>
     </div> : <div className="sl-finished">
@@ -217,14 +228,9 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, sets, dis
       {next && <button type="button" className="primary-button sl-next" onClick={next.onGo}>Seguir con {next.name} <Icon name="arrow" size={17} /></button>}
     </div>}
 
-    {upcoming > 0 && <ol className="sl-upcoming" aria-label="Series que faltan" start={activeNumber + 1}>
-      {Array.from({ length: upcoming }, (_, index) => <li key={index}>
-        <span className="sl-upcoming-number">Serie {activeNumber + 1 + index}</span>
-        <span className="sl-upcoming-preview">{preview}</span>
-        <button type="button" className="sl-icon-button" onClick={removePlannedRow} aria-label={`Quitar serie ${activeNumber + 1 + index}`}><Icon name="close" size={15} /></button>
-      </li>)}
-    </ol>}
-
-    <button type="button" className="secondary-button sl-add" onClick={() => setExtraRows((current) => current + 1)} disabled={disabled}><Icon name="plus" size={17} /> Agregar serie</button>
+    <div className="sl-more">
+      <span>{upcoming > 0 ? <>Después: {upcoming === 1 ? "1 serie más" : `${upcoming} series más`} · {preview.replace("Objetivo: ", "")}</> : hasActive ? "Es la última serie planeada" : "Podés sumar otra si querés"}</span>
+      <button type="button" className="sl-text-button" onClick={() => setExtraRows((current) => current + 1)} disabled={disabled}><Icon name="plus" size={14} /> Serie</button>
+    </div>
   </section>;
 }

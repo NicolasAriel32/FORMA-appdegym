@@ -12,7 +12,8 @@ import { buildStarterPlans, estimateMinutes, historyKey, nextPlanIndex, profileK
 import { ExerciseRepetition, exercisePhotoFor } from "./ExerciseRepetition.js";
 import { demoExercises, demonstrationFor, muscleGroupFor, muscleGroups, type ExerciseCard, type ExerciseEducation, type MuscleGroup } from "./exerciseCatalog.js";
 import { computeProgression, progressionFromXp, type Progression } from "../../../packages/domain/src/progression.js";
-import { recordSessions, suggestNext, type Effort, type GymEquipment, type RepTarget } from "../../../packages/domain/src/overload.js";
+import { defaultRestByEffort, formatRest, REST_MAX_SECONDS, REST_MIN_SECONDS, recordSessions, restSecondsFor, suggestNext, type Effort, type GymEquipment, type RepTarget, type RestByEffort } from "../../../packages/domain/src/overload.js";
+import { alertRestEnded, notificationPermission, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
 import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym } from "./training.js";
 import { ExerciseProgress } from "./ExerciseProgress.js";
 import { GymSettings } from "./GymSettings.js";
@@ -773,11 +774,19 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const workoutVideoRef = useRef<HTMLVideoElement>(null);
   const resumeWorkoutVideo = useRef(false);
-  const [restDuration, setRestDuration] = useState(120);
-  const [restSeconds, setRestSeconds] = useState(120);
+  const [restPrefs, setRestPrefs] = useState<RestByEffort>(() => readRestPrefs());
+  const [restSeconds, setRestSeconds] = useState(0);
   const [restDeadline, setRestDeadline] = useState<number | null>(null);
-  const [restTotal, setRestTotal] = useState(120);
+  const [restTotal, setRestTotal] = useState(0);
+  const [restEffort, setRestEffort] = useState<Effort | null>(null);
+  const [alerts, setAlerts] = useState<AlertPermission>(() => notificationPermission());
   const restRunning = restDeadline !== null;
+  // Lo que dice el aviso cuando termina el descanso; se actualiza en cada render.
+  const restMessage = useRef({ title: "Descanso terminado", body: "" });
+  const pendingSets = Math.max(target.sets - exerciseSets.length, 0);
+  restMessage.current = pendingSets > 0 || nextExercise === null
+    ? { title: "¡Descanso terminado!", body: `${currentExercise.name}: vamos con la serie ${exerciseSets.length + 1}.` }
+    : { title: "¡Descanso terminado!", body: `Seguí con ${nextExercise.name}.` };
   const [setPending, setSetPending] = useState(false);
   useEffect(() => {
     if (restDeadline === null) return;
@@ -787,7 +796,8 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       setRestSeconds(remaining);
       if (remaining === 0) {
         setRestDeadline(null);
-        try { navigator.vibrate?.([180, 90, 180]); } catch { /* sin vibración */ }
+        setRestEffort(null);
+        alertRestEnded(restMessage.current.title, restMessage.current.body);
       }
     }
     const timer = window.setInterval(refreshRest, 200);
@@ -798,9 +808,10 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
     };
   }, [restDeadline]);
 
-  function startRest(seconds: number): void {
+  function startRest(seconds: number, effort: Effort | null = null): void {
     setRestSeconds(seconds);
     setRestTotal(seconds);
+    setRestEffort(effort);
     setRestDeadline(Date.now() + seconds * 1000);
   }
 
@@ -815,23 +826,16 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
 
   function skipRest(): void {
     setRestDeadline(null);
-    setRestSeconds(restDuration);
+    setRestEffort(null);
   }
 
-  function changeRest(minutes: number): void {
-    const seconds = minutes * 60;
-    setRestDuration(seconds);
-    if (restRunning) startRest(seconds);
-    else setRestSeconds(seconds);
+  function changeRestPrefs(next: RestByEffort): void {
+    setRestPrefs(next);
+    saveRestPrefs(next);
   }
 
-  function toggleRest(): void {
-    if (restDeadline === null) {
-      startRest(restSeconds || restDuration);
-    } else {
-      setRestSeconds(Math.max(0, Math.ceil((restDeadline - Date.now()) / 1000)));
-      setRestDeadline(null);
-    }
+  async function enableAlerts(): Promise<void> {
+    setAlerts(await requestNotificationPermission());
   }
 
   const actual = activeSession !== null;
@@ -839,8 +843,8 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
   const demonstration = demonstrationFor(currentExercise);
   if (!started) return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">MODO ENTRENAMIENTO</p><h1>Entrenar</h1><p className="screen-subtitle">Tu sesión queda guardada localmente mientras entrenás.</p></div><span className="offline-badge"><Icon name="bolt" size={14} /> Offline ready</span></section>{message ? <p className="status-line" role="status">{message}</p> : null}<section className="empty-workout-card has-photo"><div className="empty-workout-photo"><img src={routineImages.legs.hero} alt="" width={1200} height={800} decoding="async" /></div><p className="eyebrow">LISTO PARA EMPEZAR</p><h2>Tu próxima sesión está acá.</h2><p>Iniciá una rutina y registrá cada serie sin depender de la conexión.</p><button className="primary-button" type="button" onClick={onStart}>Comenzar Piernas <Icon name="arrow" size={17} /></button></section><section className="training-principles"><span><Icon name="bolt" size={16} /><b>Offline first</b><small>Guardado inmediato</small></span><span><Icon name="clock" size={16} /><b>Descanso</b><small>Controlá tu ritmo</small></span><span><Icon name="check" size={16} /><b>Progreso</b><small>Serie por serie</small></span></section></div>;
   return <div className="screen-stack workout-screen"><section className="active-workout-header"><div><span className="live-label"><span className="live-dot" /> SESIÓN ACTIVA</span><h1>{workoutName.split(" · ")[0]} <span>{workoutName.includes(" · ") ? `· ${workoutName.split(" · ").slice(1).join(" · ")}` : ""}</span></h1><p className="screen-subtitle">{actual ? "Guardado local" : "Sesión demo"} <span className="bullet">•</span> {completedSets} {completedSets === 1 ? "serie" : "series"}</p></div><WorkoutStopwatch /></section>{message ? <p className="status-line" role="status">{message}</p> : null}<div className="workout-progress"><span style={{ width: `${Math.min(((currentExerciseIndex + 1) / Math.max(totalExercises, 1)) * 100, 100)}%` }} /></div><section className="exercise-log-card">{demonstration ?
-    <ExerciseRepetition key={currentExercise.id} demonstration={demonstration} videoRef={workoutVideoRef} compact /> :
-    <div className={`exercise-visual exercise-visual-${currentExercise.color}`}><div className="exercise-visual-orbit" aria-hidden="true" /><span className="exercise-visual-kicker">EJERCICIO {String(currentExerciseIndex + 1).padStart(2, "0")} / {String(totalExercises).padStart(2, "0")}</span><Icon name="train" size={36} /><span className="exercise-visual-muscle">{currentExercise.muscle}</span></div>}<div className="exercise-log-heading"><div><span className="exercise-index">{String(currentExerciseIndex + 1).padStart(2, "0")}</span><div><h2>{currentExercise.name}</h2><p>{actual ? "Catálogo oficial" : currentExercise.muscle}</p></div></div><span className="exercise-status">{exerciseSets.length} {exerciseSets.length === 1 ? "serie" : "series"}</span></div>{exerciseDetails && <WorkoutTechnique key={exerciseDetails.id} education={exerciseDetails.education} onOpen={() => {
+    <ExerciseRepetition key={`video-${currentExercise.id}`} demonstration={demonstration} videoRef={workoutVideoRef} compact /> :
+    <div className={`exercise-visual exercise-visual-${currentExercise.color}`}><div className="exercise-visual-orbit" aria-hidden="true" /><span className="exercise-visual-kicker">EJERCICIO {String(currentExerciseIndex + 1).padStart(2, "0")} / {String(totalExercises).padStart(2, "0")}</span><Icon name="train" size={36} /><span className="exercise-visual-muscle">{currentExercise.muscle}</span></div>}<div className="exercise-log-heading"><div><span className="exercise-index">{String(currentExerciseIndex + 1).padStart(2, "0")}</span><div><h2>{currentExercise.name}</h2><p>{actual ? "Catálogo oficial" : currentExercise.muscle}</p></div></div><span className="exercise-status">{exerciseSets.length} {exerciseSets.length === 1 ? "serie" : "series"}</span></div>{exerciseDetails && <WorkoutTechnique key={`technique-${exerciseDetails.id}`} education={exerciseDetails.education} onOpen={() => {
       const video = workoutVideoRef.current;
       resumeWorkoutVideo.current = video !== null && !video.paused;
       video?.pause();
@@ -850,20 +854,23 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       if (resumeWorkoutVideo.current) void workoutVideoRef.current?.play().catch(() => undefined);
       resumeWorkoutVideo.current = false;
     }} />}
-    <SetLogger key={currentExercise.id} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} gym={gym} suggestion={suggestion} sets={exerciseSets} disabled={!currentExercise.id} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, onAdjust: adjustRest, onSkip: skipRest }} onComplete={async (loadKg, repetitions, effort) => {
+    <SetLogger key={`log-${currentExercise.id}`} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} gym={gym} suggestion={suggestion} sets={exerciseSets} disabled={!currentExercise.id} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, effort: restEffort, onAdjust: adjustRest, onSkip: skipRest, alerts, onEnableAlerts: () => void enableAlerts() }} restByEffort={restPrefs} onComplete={async (loadKg, repetitions, effort) => {
       setSetPending(true);
       try {
+        primeRestSound();
         const saved = await onCompleteSet(loadKg, repetitions, effort);
-        if (saved) startRest(restDuration);
+        if (saved) startRest(restSecondsFor(effort, restPrefs), effort);
         return saved;
       } finally {
         setSetPending(false);
       }
     }} onRemove={onRemoveSet} next={currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? { name: nextExercise.name, onGo: () => { skipRest(); onNextExercise(); window.scrollTo({ top: 0, behavior: "smooth" }); } } : undefined} />
-    {!restRunning &&     <WorkoutRest seconds={restSeconds} running={restRunning} minutes={restDuration / 60} onChange={changeRest} onToggle={toggleRest} />}
+    {!restRunning && <WorkoutRest prefs={restPrefs} alerts={alerts} onChange={changeRestPrefs} onStart={(effort) => { primeRestSound(); startRest(restSecondsFor(effort, restPrefs), effort); }} onEnableAlerts={() => void enableAlerts()} />}
     <button className="secondary-button finish-button" type="button" disabled={setPending} onClick={onFinish}>Finalizar sesión</button>
     {onDiscard && <button className={`text-button discard-button ${confirmDiscard ? "is-confirming" : ""}`} type="button" disabled={setPending} onClick={() => { if (confirmDiscard) onDiscard(); else setConfirmDiscard(true); }} onBlur={() => setConfirmDiscard(false)}>{confirmDiscard ? "¿Seguro? Tocá de nuevo para descartar sin guardar" : "Descartar sesión"}</button>}</section>{currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? <button className="next-exercise-card" type="button" disabled={setPending} onClick={() => {
+      skipRest();
       onNextExercise();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }}><span className="card-kicker">SIGUIENTE EJERCICIO</span><div><h2>{nextExercise.name}</h2><p>{nextExercise.muscle} · avanzar cuando termines tus series</p></div><Icon name="chevron" size={18} /></button> : <section className="next-exercise-card is-complete"><span className="card-kicker">PLAN COMPLETO</span><div><h2>Último ejercicio de la sesión</h2><p>Revisá tus series y finalizá cuando estés listo.</p></div><Icon name="check" size={18} /></section>}</div>;
 }
 
@@ -871,45 +878,49 @@ function formatWorkoutTime(seconds: number): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function WorkoutRest({ seconds, running, minutes, onChange, onToggle }: {
-  seconds: number; running: boolean; minutes: number; onChange: (minutes: number) => void; onToggle: () => void;
-}): ReactElement {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [custom, setCustom] = useState("");
-  const remaining = Math.min(100, (seconds / (minutes * 60)) * 100);
+const restRows: ReadonlyArray<{ effort: Effort; label: string; hint: string }> = [
+  { effort: "easy", label: "Sobraban", hint: "3+ en reserva" },
+  { effort: "ok", label: "Justo", hint: "1 o 2 en reserva" },
+  { effort: "hard", label: "Al límite", hint: "no salía otra" },
+];
 
-  function applyDuration(value: number): void {
-    onChange(value);
-    setSettingsOpen(false);
+/** Descanso automático: el tiempo sale de cómo marcaste la serie. Cerrado ocupa una sola fila. */
+function WorkoutRest({ prefs, alerts, onChange, onStart, onEnableAlerts }: {
+  prefs: RestByEffort; alerts: AlertPermission; onChange: (next: RestByEffort) => void; onStart: (effort: Effort) => void; onEnableAlerts: () => void;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const changed = restRows.some((row) => prefs[row.effort] !== defaultRestByEffort[row.effort]);
+
+  function step(effort: Effort, delta: number): void {
+    onChange({ ...prefs, [effort]: Math.min(REST_MAX_SECONDS, Math.max(REST_MIN_SECONDS, prefs[effort] + delta)) });
   }
 
-  return <section className={`rest-card ${running ? "is-running" : ""}`} aria-label="Descanso entre series">
-    <div className="rest-heading">
-      <span className="rest-icon" aria-hidden="true"><Icon name="clock" size={20} /></span>
-      <div className="rest-readout"><span className="card-kicker">DESCANSO</span><strong role="timer">{formatWorkoutTime(seconds)}</strong></div>
-      <button className="rest-toggle rest-play" type="button" onClick={onToggle} aria-label={running ? "Pausar descanso" : "Iniciar descanso"}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{running
-          ? <path d="M4 3h3v10H4zm5 0h3v10H9z" />
-          : <path d="M5 2.5v11L13 8z" />}</svg>
-      </button>
-    </div>
-    <div className="rest-progress" aria-hidden="true"><span style={{ width: `${remaining}%` }} /></div>
-    <button className="rest-duration" type="button" aria-expanded={settingsOpen} aria-controls="workout-rest-settings" onClick={() => {
-      if (!settingsOpen) setCustom(String(minutes));
-      setSettingsOpen(!settingsOpen);
-    }}><span>Duración del descanso</span><strong>{minutes} min <Icon name="chevron" size={14} /></strong></button>
-    <div className="rest-settings" id="workout-rest-settings" hidden={!settingsOpen}>
-      <div className="rest-presets" role="group" aria-label="Duración del descanso">
-        {[2, 3].map((value) => <button key={value} className="rest-toggle" type="button" aria-pressed={minutes === value} onClick={() => applyDuration(value)}>{value} min</button>)}
+  return <section className={`rest-card rest-auto ${open ? "is-open" : ""}`} aria-label="Descanso entre series">
+    <button className="rest-auto-toggle" type="button" aria-expanded={open} aria-controls="workout-rest-settings" onClick={() => setOpen(!open)}>
+      <span className="rest-icon" aria-hidden="true"><Icon name="clock" size={18} /></span>
+      <span className="rest-auto-copy"><span className="card-kicker">DESCANSO AUTOMÁTICO</span><span className="rest-auto-values">{restRows.map((row) => <span key={row.effort}><i className={`sl-effort-dot is-${row.effort}`} aria-hidden="true" />{formatRest(prefs[row.effort])}</span>)}</span></span>
+      <Icon name={open ? "up" : "down"} size={16} />
+    </button>
+    <div className="rest-settings" id="workout-rest-settings" hidden={!open}>
+      <p className="rest-auto-help">Al guardar una serie, el descanso arranca solo según cómo te salió. Cuanto más cerca del límite, más tiempo necesitás para rendir igual en la siguiente.</p>
+      {restRows.map((row) => <div className="rest-auto-row" key={row.effort}>
+        <span><i className={`sl-effort-dot is-${row.effort}`} aria-hidden="true" /><strong>{row.label}</strong><small>{row.hint}</small></span>
+        <div className="rest-auto-stepper">
+          <button type="button" onClick={() => step(row.effort, -15)} disabled={prefs[row.effort] <= REST_MIN_SECONDS} aria-label={`Restar 15 segundos a ${row.label}`}><Icon name="minus" size={15} /></button>
+          <output aria-live="polite">{formatRest(prefs[row.effort])}</output>
+          <button type="button" onClick={() => step(row.effort, 15)} disabled={prefs[row.effort] >= REST_MAX_SECONDS} aria-label={`Sumar 15 segundos a ${row.label}`}><Icon name="plus" size={15} /></button>
+        </div>
+        <button type="button" className="rest-auto-start" onClick={() => onStart(row.effort)} aria-label={`Iniciar descanso de ${formatRest(prefs[row.effort])}`}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 2.5v11L13 8z" /></svg>
+        </button>
+      </div>)}
+      <div className="rest-auto-footer">
+        {alerts === "default" && <button type="button" className="rest-toggle" onClick={onEnableAlerts}>Activar aviso al terminar</button>}
+        {alerts === "granted" && <span className="rest-auto-note">Aviso activado: vibra y notifica aunque salgas de la app.</span>}
+        {alerts === "denied" && <span className="rest-auto-note">Las notificaciones están bloqueadas para FORMA en el navegador. Igual vibra con la app abierta.</span>}
+        {alerts === "unsupported" && <span className="rest-auto-note">Este navegador no permite notificaciones. Instalá FORMA en la pantalla de inicio para recibirlas.</span>}
+        {changed && <button type="button" className="sl-text-button" onClick={() => onChange(defaultRestByEffort)}>Volver a 2:00 · 3:30 · 5:00</button>}
       </div>
-      <form className="rest-custom" onSubmit={(event) => {
-        event.preventDefault();
-        const value = Number(custom);
-        if (Number.isInteger(value) && value >= 1 && value <= 60) applyDuration(value);
-      }}>
-        <label>Minutos personalizados<input type="number" inputMode="numeric" min="1" max="60" step="1" required value={custom} onChange={(event) => setCustom(event.target.value)} /></label>
-        <button className="rest-toggle" type="submit">Aplicar</button>
-      </form>
     </div>
   </section>;
 }
@@ -964,18 +975,24 @@ function RoutineDetail({ routine, targetDefaults, catalogExercises, onClose, onS
 
 function ExercisesView({ query, onQueryChange, exercises, loading, message, source }: { query: string; onQueryChange: (value: string) => void; exercises: ExerciseCard[]; loading: boolean; message: string | null; source: "demo" | "api" }): ReactElement { const [selected, setSelected] = useState<ExerciseCard | null>(null); const [group, setGroup] = useState<MuscleGroup | "Todos">("Todos"); const shown = group === "Todos" ? exercises : exercises.filter((exercise) => muscleGroupFor(exercise) === group); return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">BIBLIOTECA OFICIAL</p><h1>Ejercicios</h1><p className="screen-subtitle">Técnica, objetivos y errores frecuentes en una sola ficha.</p></div><button className="round-action" type="button" aria-label="Agregar ejercicio"><Icon name="plus" size={20} /></button></section><div className="catalog-meta"><span className={source === "api" ? "live-label" : "demo-label"}>{source === "api" ? "Catálogo online" : "Datos demo"}</span>{loading ? <span className="muted">Actualizando…</span> : null}</div>{message ? <p className="form-error" role="alert">{message}</p> : null}<label className="search-field"><Icon name="search" size={18} /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Buscar ejercicio o músculo" /></label><div className="filter-row" role="group" aria-label="Filtrar por grupo muscular">{(["Todos", ...muscleGroups] as const).map((item) => <button key={item} className={`filter-chip ${group === item ? "is-selected" : ""}`} type="button" aria-pressed={group === item} onClick={() => setGroup(item)}>{item}</button>)}</div><div className="exercise-library-list">{shown.map((exercise) => <button className="library-exercise" type="button" key={exercise.id} onClick={() => setSelected(exercise)}>{exercisePhotoFor(demonstrationFor(exercise)) ? <img className="exercise-avatar exercise-photo" src={exercisePhotoFor(demonstrationFor(exercise))} alt="" width={240} height={240} loading="lazy" decoding="async" /> : <span className={`exercise-avatar avatar-${exercise.color}`}><Icon name="train" size={20} /></span>}<span className="library-exercise-copy"><strong>{exercise.name}</strong><small>{exercise.muscle}</small></span><span className="exercise-rank">{exercise.rank}<Icon name="chevron" size={15} /></span></button>)}</div>{shown.length === 0 ? <p className="empty-search">No encontramos ejercicios con ese filtro. Probá con otro grupo o borrá la búsqueda.</p> : null}{selected ? <ExerciseDetails exercise={selected} onClose={() => setSelected(null)} /> : null}</div>; }
 
+/** Guía rápida plegada: una sola fila hasta que la abrís, así la pantalla no se alarga. */
 function WorkoutTechnique({ education, onOpen }: { education: ExerciseEducation; onOpen: () => void }): ReactElement {
+  const [open, setOpen] = useState(false);
   const instructions = education.instructions.trim();
   const summary = instructions.match(/^.+?[.!?](?:\s+.+?[.!?])?(?=\s|$)/u)?.[0] ?? instructions;
 
-  return <section className="workout-technique-panel" aria-label="Guía rápida del ejercicio">
-    <h3>Cómo hacerlo</h3>
-    <p>{summary}</p>
-    {education.commonMistakes.length > 0 && <details>
-      <summary>Errores frecuentes</summary>
-      <ul>{education.commonMistakes.map((item, index) => <li key={index}>{item}</li>)}</ul>
-    </details>}
-    <button className="secondary-button workout-technique" type="button" onClick={onOpen}>Ver técnica</button>
+  return <section className={`workout-technique-panel ${open ? "is-open" : ""}`} aria-label="Guía rápida del ejercicio">
+    <div className="workout-technique-bar">
+      <button type="button" className="workout-technique-toggle" aria-expanded={open} aria-controls="workout-technique-body" onClick={() => setOpen(!open)}>Cómo hacerlo <Icon name={open ? "up" : "down"} size={14} /></button>
+      <button className="secondary-button workout-technique" type="button" onClick={onOpen}>Ver técnica</button>
+    </div>
+    <div id="workout-technique-body" hidden={!open}>
+      <p>{summary}</p>
+      {education.commonMistakes.length > 0 && <details>
+        <summary>Errores frecuentes</summary>
+        <ul>{education.commonMistakes.map((item, index) => <li key={index}>{item}</li>)}</ul>
+      </details>}
+    </div>
   </section>;
 }
 

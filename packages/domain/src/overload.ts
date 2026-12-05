@@ -49,6 +49,41 @@ export const defaultRepTarget: RepTarget = { sets: 3, repMin: 8, repMax: 12 };
 
 const EPSILON = 0.01;
 
+/**
+ * Descanso entre series según cómo salió la serie que terminaste.
+ * Cuanto más cerca del fallo, más tarda en recuperarse el músculo y el sistema nervioso.
+ */
+export type RestByEffort = Record<Effort, number>;
+export const defaultRestByEffort: RestByEffort = { easy: 120, ok: 210, hard: 300 };
+export const REST_MIN_SECONDS = 30;
+export const REST_MAX_SECONDS = 600;
+
+function clampRest(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const rounded = Math.round(value / 15) * 15;
+  return Math.min(REST_MAX_SECONDS, Math.max(REST_MIN_SECONDS, rounded));
+}
+
+/** Acepta lo que venga guardado en el teléfono y siempre devuelve tiempos válidos (de a 15 s). */
+export function sanitizeRestByEffort(value: unknown): RestByEffort {
+  const source = typeof value === "object" && value !== null ? value as Partial<Record<Effort, unknown>> : {};
+  return {
+    easy: clampRest(source.easy, defaultRestByEffort.easy),
+    ok: clampRest(source.ok, defaultRestByEffort.ok),
+    hard: clampRest(source.hard, defaultRestByEffort.hard),
+  };
+}
+
+/** Segundos de descanso después de una serie marcada con ese esfuerzo. */
+export function restSecondsFor(effort: Effort, rest: RestByEffort = defaultRestByEffort): number {
+  return clampRest(rest[effort], defaultRestByEffort[effort]);
+}
+
+/** "3:30" para mostrar en botones y tarjetas. */
+export function formatRest(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 export function formatKg(value: number): string {
   return value.toLocaleString("es-AR", { maximumFractionDigits: 2 });
 }

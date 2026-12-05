@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultRestByEffort, estimateOneRepMax, formatRest, restSecondsFor, sanitizeRestByEffort, exerciseTimeline, nearestLoadAtOrBelow, recordSessions, stepLoad, suggestNext, tipAfterSet, type ExerciseSessionLog, type GymEquipment, type RepTarget } from "../src/overload.js";
+import { defaultRestByEffort, estimateOneRepMax, formatRest, restSecondsFor, restTableFor, sanitizeRestByEffort, exerciseTimeline, nearestLoadAtOrBelow, recordSessions, stepLoad, suggestNext, tipAfterSet, type ExerciseSessionLog, type GymEquipment, type RepTarget } from "../src/overload.js";
 import { computeProgression, XP_PER_RECORD } from "../src/progression.js";
 
 // El gimnasio de referencia: mancuernas y discos reales.
@@ -164,4 +164,10 @@ test("los tiempos de descanso guardados se sanean", () => {
   assert.deepEqual(sanitizeRestByEffort(null), defaultRestByEffort);
   assert.deepEqual(sanitizeRestByEffort({ easy: "x", ok: 5, hard: 99999 }), { easy: 120, ok: 30, hard: 600 });
   assert.deepEqual(sanitizeRestByEffort({ easy: 100, ok: 200, hard: 290 }), { easy: 105, ok: 195, hard: 285 });
+});
+
+test("los accesorios descansan un 30 % menos", () => {
+  assert.deepEqual(restTableFor(defaultRestByEffort, true), { easy: 90, ok: 150, hard: 210 });
+  assert.deepEqual(restTableFor(defaultRestByEffort, false), defaultRestByEffort);
+  assert.equal(restSecondsFor("easy", { easy: 30, ok: 60, hard: 90 }, true), 30, "nunca menos de 30 s");
 });

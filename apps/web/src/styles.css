@@ -625,3 +625,29 @@ h1, h2, h3 { text-wrap: balance; }
 .backup-last { margin: 0; color: #c8ef72; font-size: .72rem; font-weight: 800; }
 .backup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .backup-actions button { min-height: 46px; margin: 0; }
+
+/* Tipo de ejercicio (material de educación física): básico, secundario, accesorio. */
+.role-chip { display: inline-flex; align-items: center; width: fit-content; margin-top: 5px; padding: 3px 9px; border: 1px solid transparent; border-radius: 99px; font-size: .64rem; font-weight: 900; letter-spacing: .01em; line-height: 1.2; white-space: nowrap; }
+.role-chip.is-basic { border-color: rgba(200, 239, 114, .35); color: #d9f3a0; background: rgba(200, 239, 114, .1); }
+.role-chip.is-secondary { border-color: rgba(151, 133, 253, .4); color: #cfc6ff; background: rgba(151, 133, 253, .12); }
+.role-chip.is-accessory { border-color: rgba(116, 212, 177, .35); color: #9fe2c8; background: rgba(116, 212, 177, .09); }
+.exercise-log-heading .role-chip { margin-top: 6px; }
+.library-exercise-copy .role-chip { margin-top: 4px; }
+
+.swap-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0 12px; border: 1px dashed rgba(151, 133, 253, .4); border-radius: 14px; color: #cfc6ff; background: rgba(151, 133, 253, .07); font-size: .76rem; font-weight: 800; cursor: pointer; }
+.swap-sheet { width: min(100% - 24px, 480px); max-height: min(80dvh, 640px); margin: auto auto calc(12px + env(safe-area-inset-bottom)); padding: 0; border: 1px solid rgba(255,255,255,.1); border-radius: 24px; color: #f2f1fa; background: #151724; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.swap-sheet::backdrop { background: rgba(0,0,0,.6); backdrop-filter: blur(4px); }
+.swap-sheet-body { display: grid; gap: 12px; padding: 18px 16px 16px; }
+.swap-sheet h2 { margin: 0; font-size: 1.1rem; }
+.swap-why { margin: 0; color: #a9adbf; font-size: .76rem; line-height: 1.5; }
+.swap-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.swap-list button { display: grid; grid-template-columns: 52px 1fr 18px; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 6px 10px 6px 6px; border: 1px solid rgba(255,255,255,.07); border-radius: 16px; color: #f2f1fa; background: rgba(255,255,255,.04); text-align: left; cursor: pointer; }
+.swap-list button:active { background: rgba(151, 133, 253, .16); }
+.swap-list .exercise-avatar { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+.swap-copy { display: grid; gap: 2px; min-width: 0; }
+.swap-copy strong { font-size: .86rem; }
+
+.rx-order-hint { display: grid; gap: 8px; margin: 0 0 10px; padding: 12px; border: 1px solid rgba(200, 239, 114, .28); border-radius: 14px; background: rgba(200, 239, 114, .06); }
+.rx-order-hint p { margin: 0; color: #c9ccd8; font-size: .74rem; line-height: 1.5; }
+.rx-order-hint strong { color: #d9f3a0; }
+.rx-order-hint .secondary-button { justify-self: start; padding: 0 14px; }

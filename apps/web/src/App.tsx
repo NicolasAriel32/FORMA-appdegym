@@ -20,7 +20,7 @@ import { bestOneRepMax, defaultRestByEffort, formatRest, REST_MAX_SECONDS, REST_
 import { roleFor } from "./exerciseRoles.js";
 import { describeRole, roleHint, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
 import { alertRestEnded, notificationPermission, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
-import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym } from "./training.js";
+import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym, setUnitFor, setVolumeKg, unitShort } from "./training.js";
 import { ExerciseProgress } from "./ExerciseProgress.js";
 import { MuscleMapView } from "./MuscleMapView.js";
 import { mapZoneFor, type MapExercise } from "./workout/muscle-map.js";
@@ -674,9 +674,11 @@ export default function App(): ReactElement {
     const today = new Date().toISOString();
     const names = [...new Set(sets.map((set) => set.exerciseId))].flatMap((exerciseId) => {
       const logs = [...exerciseLogs(previous, exerciseId), { finishedAt: today, sets: sets.filter((set) => set.exerciseId === exerciseId) }];
-      const record = recordSessions(logs).find((point) => point.finishedAt === today);
+      const unit = setUnitFor({ id: exerciseId, name: workoutExercises.find((exercise) => exercise.id === exerciseId)?.name });
+      const record = recordSessions(logs, unit).find((point) => point.finishedAt === today);
       if (record === undefined) return [];
       const name = workoutExercises.find((exercise) => exercise.id === exerciseId)?.name ?? "un ejercicio";
+      if (unit === "meters") return [`${name} (${formatKg(record.topLoadKg)} kg por mano)`];
       return [record.topLoadKg === 0 && record.oneRepMax === null ? `${name} (${record.topReps} repeticiones)` : `${name} (1RM estimado ${formatKg(record.value)} kg)`];
     });
     return names.length === 0 ? null : `¡Récord personal en ${names.join(", ")}! +40 XP${names.length > 1 ? " por cada uno" : ""}.`;
@@ -812,7 +814,7 @@ export default function App(): ReactElement {
     if (demoEditor) {
       if (!name.trim() || exerciseIds.length === 0) return;
       try {
-        const kept = Object.fromEntries(exerciseIds.flatMap((id) => targets[id] ? [[id, sanitizeTarget(targets[id], targetDefaults(id))]] : []));
+        const kept = Object.fromEntries(exerciseIds.flatMap((id) => targets[id] ? [[id, sanitizeTarget(targets[id], targetDefaults(id), setUnitFor({ id }))]] : []));
         const saved: DemoPlan = { id: editingDemoPlan?.id ?? crypto.randomUUID(), name: name.trim(), description: description.trim(), exerciseIds, ...(Object.keys(kept).length > 0 ? { targets: kept } : {}) };
         const current = readDemoPlans();
         const next = editingDemoPlan === null ? [...current, saved] : current.map((plan) => plan.id === saved.id ? saved : plan);
@@ -873,14 +875,15 @@ export default function App(): ReactElement {
   const exerciseSets = setsForExercise(currentWorkoutExercise.id);
   const recapRows: WorkoutRecapRow[] = workoutExercises.map((exercise) => ({
     id: exercise.id, name: exercise.name, targetSets: sessionTargetOf(exercise, targetDefaults(exercise.id)).sets,
-    sets: setsForExercise(exercise.id),
+    sets: setsForExercise(exercise.id), unit: setUnitFor(exercise),
   }));
   const planIds = new Set(workoutExercises.map(({ id }) => id));
   const recordedIds = new Set(activeWorkout?.sets.map(({ exerciseId }) => exerciseId) ?? Object.keys(demoSetsByExercise));
   for (const id of recordedIds) {
     if (planIds.has(id)) continue;
     const sets = setsForExercise(id);
-    if (sets.length > 0) recapRows.push({ id, name: displayExercises.find((entry) => entry.id === id)?.name ?? "Ejercicio registrado", targetSets: sets.length, sets });
+    const name = displayExercises.find((entry) => entry.id === id)?.name;
+    if (sets.length > 0) recapRows.push({ id, name: name ?? "Ejercicio registrado", targetSets: sets.length, sets, unit: setUnitFor({ id, name }) });
   }
   const completedSets = activeWorkout?.sets.length
     ?? Object.values(demoSetsByExercise).reduce((total, sets) => total + sets.length, 0);
@@ -890,8 +893,9 @@ export default function App(): ReactElement {
   const currentTarget = sessionTargetOf(currentWorkoutExercise, targetDefaults(currentWorkoutExercise.id));
   const currentKind = equipmentFor({ id: currentWorkoutExercise.id, name: currentWorkoutExercise.name, ...(workoutExerciseDetails ? { equipment: workoutExerciseDetails.education.equipment } : {}) });
   const currentLogs = exerciseLogs(trainingHistory, currentWorkoutExercise.id);
-  const currentSuggestion = suggestNext(currentLogs, currentTarget, currentKind, gym);
-  const currentOneRepMax = bestOneRepMax(currentLogs.flatMap((log) => log.sets));
+  const currentUnit = setUnitFor(currentWorkoutExercise);
+  const currentSuggestion = suggestNext(currentLogs, currentTarget, currentKind, gym, currentUnit);
+  const currentOneRepMax = currentUnit === "meters" ? null : bestOneRepMax(currentLogs.flatMap((log) => log.sets));
   const currentRole = currentWorkoutExercise.id ? roleFor(currentWorkoutExercise) : undefined;
   const sessionCatalog: WorkoutExercise[] = activeWorkout
     ? (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise, index) => ({ id: exercise.id, name: exercise.name, muscle: exercise.targetMuscles.join(" · ") || exercise.description || "Ejercicio oficial", color: ["violet", "blue", "green", "orange"][index % 4] ?? "violet" }))
@@ -1104,7 +1108,7 @@ function TrainView({ started, busy, exercises, activeSession, workoutName, curre
       if (resumeWorkoutVideo.current) void workoutVideoRef.current?.play().catch(() => undefined);
       resumeWorkoutVideo.current = false;
     }} />}
-    <SetLogger key={`log-${currentExercise.id}`} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} gym={gym} suggestion={suggestion} oneRepMax={oneRepMax} sets={exerciseSets} disabled={!currentExercise.id || busy !== null} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, effort: restEffort, onAdjust: adjustRest, onSkip: skipRest, alerts, onEnableAlerts: () => void enableAlerts() }} restByEffort={restTable} onComplete={async (loadKg, repetitions, effort) => {
+    <SetLogger key={`log-${currentExercise.id}`} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} unit={setUnitFor(currentExercise)} gym={gym} suggestion={suggestion} oneRepMax={oneRepMax} sets={exerciseSets} disabled={!currentExercise.id || busy !== null} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, effort: restEffort, onAdjust: adjustRest, onSkip: skipRest, alerts, onEnableAlerts: () => void enableAlerts() }} restByEffort={restTable} onComplete={async (loadKg, repetitions, effort) => {
       setSetPending(true);
       try {
         primeRestSound();
@@ -1280,7 +1284,7 @@ function ExerciseDetails({ exercise, onClose }: { exercise: ExerciseCard; onClos
       <p className="exercise-detail-kicker">ANIMACIÓN 3D · SE REPRODUCE AUTOMÁTICAMENTE</p>
       <ExerciseRepetition demonstration={demonstration} showViewControls muscles={[...info.targetMuscles, ...info.secondaryMuscles]} />
     </section>}
-    {(() => { const role = roleFor(exercise); return role && <DetailSection title="Tipo de ejercicio"><p><span className={`role-chip is-${role.role}`}>{describeRole(role)}</span></p><p>{roleHint[role.role]}</p></DetailSection>; })()}
+    {(() => { const role = roleFor(exercise); return role && <DetailSection title="Tipo de ejercicio"><p><span className={`role-chip is-${role.role}`}>{describeRole(role)}</span></p><p>{role.role === "accessory" && role.focus === "grip" ? "Acarreo pesado que cansa el agarre y el core. Va al final de la sesión, para no llegar con las manos cansadas a los básicos." : roleHint[role.role]}</p></DetailSection>; })()}
     <DetailSection title="Ejecución técnica"><p>{info.instructions}</p></DetailSection>
     <DetailSection title="Músculos principales"><div className="tag-list">{info.targetMuscles.map((item) => <span key={item}>{item}</span>)}</div></DetailSection>
     <DetailSection title="Músculos secundarios"><div className="tag-list muted-tags">{info.secondaryMuscles.map((item) => <span key={item}>{item}</span>)}</div></DetailSection>
@@ -1400,8 +1404,8 @@ function ProgressView({ sessions, exerciseNames: directory }: { sessions: (Worko
   const demo = sessions === null;
   const finished = sessions?.filter((session) => session.status === "finished_local" || session.status === "finished_confirmed") ?? [];
   const recent = finished.filter((session) => session.finishedAt !== null && Date.now() - Date.parse(session.finishedAt) <= 30 * 24 * 60 * 60 * 1000);
-  const volume = recent.reduce((total, session) => total + session.sets.reduce((sessionTotal, set) => sessionTotal + set.loadKg * set.repetitions, 0), 0);
-  const bestSet = finished.flatMap((session) => session.sets).reduce<Omit<WorkoutSetInput, "id"> | null>((best, set) => best === null || set.loadKg > best.loadKg ? { loadKg: set.loadKg, repetitions: set.repetitions } : best, null);
+  const volume = recent.reduce((total, session) => total + session.sets.reduce((sessionTotal, set) => sessionTotal + setVolumeKg(set), 0), 0);
+  const bestSet = finished.flatMap((session) => session.sets).filter((set) => setUnitFor({ id: set.exerciseId }) === "reps").reduce<Omit<WorkoutSetInput, "id"> | null>((best, set) => best === null || set.loadKg > best.loadKg ? { loadKg: set.loadKg, repetitions: set.repetitions } : best, null);
   const weeklyVolumes = buildWeeklyVolumes(finished);
   const maxWeeklyVolume = Math.max(...weeklyVolumes, 1);
   const formatKg = (value: number) => new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value);
@@ -1409,7 +1413,7 @@ function ProgressView({ sessions, exerciseNames: directory }: { sessions: (Worko
   return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">DATOS DE ENTRENAMIENTO</p><h1>Tu progreso</h1><p className="screen-subtitle">La constancia se ve cuando la medís.</p></div><div className={demo ? "demo-label" : "live-label"}>{demo ? "Datos demo" : "Calculado local"}</div></section>
     <button className="muscle-map-launch" type="button" onClick={() => { setMapOpen(true); window.scrollTo({ top: 0 }); }}>
       <span><strong>Mapa muscular</strong><small>Explorá las series efectivas de cada zona.</small></span><span aria-hidden="true">›</span>
-    </button><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions)} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <><ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />
+    </button><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions, Date.now(), (id) => setUnitFor({ id }))} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <><ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />
     {finished.length > 0 && <section aria-label="Entrenamientos guardados">
       <div className="section-heading compact"><h2>Entrenamientos guardados</h2></div>
       {[...finished].sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")).slice(0, 5).map((entry) => <div className="quick-start-row" key={entry.id}>
@@ -1443,7 +1447,7 @@ function buildWeeklyVolumes(sessions: WorkoutSession[]): number[] {
     const ageDays = Math.floor((now - Date.parse(session.finishedAt)) / day);
     const bucket = 6 - Math.floor(ageDays / 7);
     if (bucket < 0 || bucket >= volumes.length) continue;
-    volumes[bucket] = (volumes[bucket] ?? 0) + session.sets.reduce((total, set) => total + set.loadKg * set.repetitions, 0);
+    volumes[bucket] = (volumes[bucket] ?? 0) + session.sets.reduce((total, set) => total + setVolumeKg(set), 0);
   }
   return volumes;
 }
@@ -1451,7 +1455,7 @@ function MetricCard({ label, value, detail, accent }: { label: string; value: st
 function getClientInstanceId(ownerId: string): string { const key = `forma.client-instance.${ownerId}`; try { const existing = localStorage.getItem(key); if (existing !== null && existing.length > 0) return existing; const created = crypto.randomUUID(); localStorage.setItem(key, created); return created; } catch { return `memory-${ownerId}`; } }
 /** Series y rango de un ejercicio de la sesión; lo que falte sale del objetivo del perfil. */
 function targetOf(exercise: WorkoutExercise, base: RepTarget): RepTarget {
-  return sanitizeTarget({ sets: exercise.targetSets ?? base.sets, repMin: exercise.repMin ?? base.repMin, repMax: exercise.repMax ?? base.repMax }, base);
+  return sanitizeTarget({ sets: exercise.targetSets ?? base.sets, repMin: exercise.repMin ?? base.repMin, repMax: exercise.repMax ?? base.repMax }, base, setUnitFor(exercise));
 }
 function sessionTargetOf(exercise: WorkoutExercise, base: RepTarget): RepTarget {
   const target = targetOf(exercise, base);
@@ -1462,7 +1466,7 @@ function sessionTargetOf(exercise: WorkoutExercise, base: RepTarget): RepTarget 
 function planLine(exercise: WorkoutExercise | undefined, defaults: (exerciseId: string) => RepTarget): string {
   if (exercise === undefined) return "";
   const target = targetOf(exercise, defaults(exercise.id));
-  return `${target.sets} × ${target.repMin}–${target.repMax} reps · ${equipmentLabel[equipmentFor(exercise)]}`;
+  return `${target.sets} × ${target.repMin}–${target.repMax} ${unitShort(setUnitFor(exercise))} · ${equipmentLabel[equipmentFor(exercise)]}`;
 }
 type ExerciseDirectory = { names: Record<string, string>; zones: ReadonlyMap<string, MapExercise> };
 
@@ -1477,7 +1481,7 @@ function buildWorkoutExercises(routine: RoutineSummary | null, catalogExercises:
   if (routine?.demoPlan) {
     const targets = routine.demoPlan.targets ?? {};
     return routine.demoPlan.exerciseIds.flatMap((id) => demoWorkoutExercises.filter((exercise) => exercise.id === id)).map((exercise) => {
-      const target = sanitizeTarget(targets[exercise.id], defaults(exercise.id));
+      const target = sanitizeTarget(targets[exercise.id], defaults(exercise.id), setUnitFor(exercise));
       return { ...exercise, targetSets: target.sets, repMin: target.repMin, repMax: target.repMax };
     });
   }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultRestByEffort, estimateOneRepMax, formatRest, restSecondsFor, restTableFor, sanitizeRestByEffort, exerciseTimeline, nearestLoadAtOrBelow, recordSessions, stepLoad, suggestNext, tipAfterSet, type ExerciseSessionLog, type GymEquipment, type RepTarget } from "../src/overload.js";
 import { computeProgression, XP_PER_RECORD } from "../src/progression.js";
+import { amountText } from "../src/overload.js";
 
 // El gimnasio de referencia: mancuernas y discos reales.
 const gym: GymEquipment = {
@@ -170,4 +171,61 @@ test("los accesorios descansan un 30 % menos", () => {
   assert.deepEqual(restTableFor(defaultRestByEffort, true), { easy: 90, ok: 150, hard: 210 });
   assert.deepEqual(restTableFor(defaultRestByEffort, false), defaultRestByEffort);
   assert.equal(restSecondsFor("easy", { easy: 30, ok: 60, hard: 90 }, true), 30, "nunca menos de 30 s");
+});
+
+// Caminata de granjero: cada serie es un tramo en metros, con una mancuerna en cada mano.
+const carry: RepTarget = { sets: 3, repMin: 20, repMax: 40 };
+
+test("en metros la primera sugerencia habla de caminar", () => {
+  const first = suggestNext([], carry, "dumbbell", gym, "meters");
+  assert.equal(first.kind, "first");
+  assert.equal(first.title, "Buscá un peso para caminar 20 a 40 m");
+  assert.doesNotMatch(first.reason, /repeticiones/);
+});
+
+test("en metros se suma de a 5 y se redondea al múltiplo de 5 siguiente", () => {
+  const next = suggestNext([log(1, 24, [30, 28, 25], "ok")], carry, "dumbbell", gym, "meters");
+  assert.equal(next.kind, "add_reps");
+  assert.equal(next.reps, 30, "el tramo más corto fue 25 m: la próxima busca 30 m");
+  assert.equal(next.title, "Mismo peso, buscá 30 m");
+  assert.match(next.reason, /sumá 5 m/);
+  assert.equal(next.previous, "24 kg por mancuerna × 30, 28, 25 m");
+  const odd = suggestNext([log(1, 24, [33, 33, 33], "ok")], carry, "dumbbell", gym, "meters");
+  assert.equal(odd.reps, 35);
+});
+
+test("en metros, al llegar al tope en todas se sube de mancuerna y se vuelve al piso", () => {
+  const up = suggestNext([log(1, 25, [40, 40, 40], "easy")], carry, "dumbbell", gym, "meters");
+  assert.equal(up.kind, "increase");
+  assert.equal(up.loadKg, 27.5);
+  assert.equal(up.reps, 20);
+  assert.match(up.reason, /volver a 20 m/);
+  assert.match(up.reason, /sobraba resto/);
+  const short = suggestNext([log(1, 30, [10, 12, 15], "hard")], carry, "dumbbell", gym, "meters");
+  assert.equal(short.kind, "decrease");
+  assert.match(short.reason, /por debajo de 20 m/);
+});
+
+test("el consejo después de un tramo usa metros", () => {
+  assert.equal(tipAfterSet({ loadKg: 24, repetitions: 30, effort: "ok" }, carry, "dumbbell", gym, "meters")?.text, "Dentro del rango (20–40 m). Mantené el peso.");
+  assert.match(tipAfterSet({ loadKg: 30, repetitions: 15, effort: "hard" }, carry, "dumbbell", gym, "meters")?.text ?? "", /debajo de 20 m/);
+});
+
+test("en metros el progreso sigue la carga y nunca inventa un 1RM", () => {
+  const history = [log(1, 20, [20, 20, 20], "ok"), log(8, 20, [40, 40, 40], "easy"), log(15, 25, [20, 20, 20], "ok")];
+  const series = exerciseTimeline(history, "meters");
+  assert.equal(series.unit, "carry");
+  assert.deepEqual(series.points.map((point) => point.value), [20, 20, 25]);
+  assert.ok(series.points.every((point) => point.oneRepMax === null));
+  assert.deepEqual(recordSessions(history, "meters").map((point) => point.finishedAt), [history[2]!.finishedAt]);
+  // Sin la unidad, 20 m a 20 kg se leería como 20 repeticiones y daría un 1RM falso.
+  assert.notEqual(exerciseTimeline(history).unit, "carry");
+});
+
+test("la XP cuenta los récords de un acarreo por carga, no por 1RM", () => {
+  const sessions = [1, 8].map((day, index) => ({ status: "finished_local", finishedAt: new Date(Date.UTC(2026, 10, day)).toISOString(), sets: [{ exerciseId: "farmer", loadKg: index === 0 ? 20 : 20, repetitions: index === 0 ? 20 : 15 }] }));
+  const withUnit = computeProgression(sessions, Date.UTC(2026, 10, 9), () => "meters");
+  assert.equal(withUnit.records, 0, "misma carga con menos metros no es récord");
+  assert.equal(amountText("meters", 30), "30 m");
+  assert.equal(amountText("reps", 1), "1 repetición");
 });

@@ -6,6 +6,8 @@ export type WorkoutRecapRow = {
   name: string;
   targetSets: number;
   sets: { id: string; loadKg: number; repetitions: number }[];
+  /** Metros para la caminata de granjero; si falta, repeticiones. */
+  unit?: "reps" | "meters" | undefined;
 };
 
 type WorkoutRecapProps = {
@@ -69,7 +71,7 @@ export function WorkoutRecap({ rows, busy, onBack, onConfirm, onSelect }: Workou
               {count > 0 && <ol className="workout-recap-sets" role="list" aria-label={`Series de ${row.name}`}>{row.sets.map((set, index) =>
                 <li key={set.id}>
                   <span className="workout-recap-set-number">{index + 1}</span>
-                  <span>{weight.format(set.loadKg)} kg × {set.repetitions} {set.repetitions === 1 ? "rep" : "reps"}</span>
+                  <span>{weight.format(set.loadKg)} kg × {set.repetitions} {row.unit === "meters" ? "m" : set.repetitions === 1 ? "rep" : "reps"}</span>
                 </li>,
               )}</ol>}
               {onSelect && <button

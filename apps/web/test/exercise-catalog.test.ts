@@ -7,9 +7,26 @@ import { demoExercises, demonstrationFor, demonstrationRules } from "../src/exer
 const mediaRoot = resolve(process.cwd(), "apps/web/public/media/exercises");
 const repetitionSource = readFileSync(resolve(process.cwd(), "apps/web/src/ExerciseRepetition.tsx"), "utf8");
 
+// Ejercicios ya cargados que esperan sus 3 poses: sacalos de acá cuando se sume la animación.
+const pendingAnimation = new Set(["demo-farmer"]);
+
 test("cada ejercicio demo tiene una animación asociada", () => {
   for (const exercise of demoExercises) {
+    if (pendingAnimation.has(exercise.id)) continue;
     assert.ok(demonstrationFor(exercise), `${exercise.name} no tiene animación`);
+  }
+});
+
+test("la caminata de granjero está en el catálogo, sin animación todavía, y cae en Espalda", async () => {
+  const { muscleGroupFor } = await import("../src/exerciseCatalog.js");
+  const farmer = demoExercises.find((exercise) => exercise.id === "demo-farmer");
+  assert.ok(farmer);
+  assert.equal(farmer.name, "Caminata de granjero");
+  assert.equal(demonstrationFor(farmer), undefined, "sin animación: la app muestra la tarjeta de color");
+  assert.equal(muscleGroupFor(farmer), "Espalda");
+  assert.ok(farmer.education.instructions.includes("metros"));
+  for (const exercise of demoExercises) {
+    if (pendingAnimation.has(exercise.id)) assert.equal(demonstrationFor(exercise), undefined, `${exercise.name} ya tiene animación: sacalo de pendingAnimation`);
   }
 });
 

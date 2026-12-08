@@ -39,8 +39,16 @@ export const roleByDemonstration: Record<Demonstration, RoleInfo> = {
   pushdown: { role: "accessory", focus: "triceps" },
 };
 
+/** Ejercicios que todavía no tienen animación: su tipo va por id. */
+const roleById: Record<string, RoleInfo> = {
+  // Acarreo: cansa el agarre y el core, por eso va al final, con los accesorios.
+  "demo-farmer": { role: "accessory", focus: "grip" },
+};
+
 /** Tipo de un ejercicio por su id demo o por su nombre (sirve también para el catálogo online). */
 export function roleFor(exercise: { id: string; name: string }): RoleInfo | undefined {
+  const byId = roleById[exercise.id];
+  if (byId !== undefined) return byId;
   const key = demonstrationFor(exercise);
   return key === undefined ? undefined : roleByDemonstration[key];
 }

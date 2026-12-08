@@ -71,7 +71,7 @@ export async function startOfflineWorkoutSession({
     createdAt: startedAt,
   });
 
-  await persistSessionAndOperation(database, session, operation, { expectedSession: null, ...(plan ? { plan: { ...plan, sessionId } } : {}) });
+  await persistSessionAndOperation(database, session, operation, { expectedSession: null, requireNoActiveWorkout: true, ...(plan ? { plan: { ...plan, sessionId } } : {}) });
   return { session, operation };
 }
 
@@ -159,6 +159,55 @@ export async function removeOfflineWorkoutSet({
   });
   await persistSessionAndOperation(database, session, operation, { expectedSession: current });
   return { session, operation };
+}
+
+export type EditOfflineWorkoutSetInput = {
+  database: LocalDatabase;
+  ownerId: UserId;
+  sessionId: SessionId;
+  clientInstanceId: string;
+  setId: SetId;
+  loadKg: number;
+  repetitions: number;
+};
+
+/** Edita la serie visible sin retirarla antes de que el reemplazo sea duradero. */
+export async function editOfflineWorkoutSet({
+  database, ownerId, sessionId, clientInstanceId, setId, loadKg, repetitions,
+}: EditOfflineWorkoutSetInput): Promise<{ session: WorkoutSession }> {
+  const current = await getSession(database, sessionId);
+  if (current === undefined) throw new Error("No se encontró la sesión local.");
+  // La validación de dominio impide editar otra sesión o una que no esté en curso.
+  removeSet(current, ownerId, setId);
+  if (!Number.isFinite(loadKg) || loadKg < 0 || !Number.isSafeInteger(repetitions) || repetitions <= 0) {
+    throw new Error("Ingresá un peso válido y una cantidad de repeticiones mayor a cero.");
+  }
+  const original = current.sets.find((set) => set.id === setId)!;
+  if (original.loadKg === loadKg && original.repetitions === repetitions) return { session: current };
+  const { effort, ...originalOnServer } = original;
+  const replacement = { ...originalOnServer, id: crypto.randomUUID() as SetId, loadKg, repetitions };
+  const locallyEdited = effort === undefined ? replacement : { ...replacement, effort };
+  const session = { ...current, sets: current.sets.map((set) => set.id === setId ? locallyEdited : set) };
+  const sequence = await nextSequence(database, session.id);
+  const createdAt = new Date().toISOString();
+  const operationBase = {
+    clientInstanceId, aggregateType: "workout_session", aggregateId: session.id,
+    baseRevision: 0, contractVersion: "workout-session-v1", createdAt,
+  } as const;
+  // Las dos operaciones quedan en una sola transacción IndexedDB; el servidor recibe
+  // primero el reemplazo. Si no se acepta, la secuencia impide borrar la serie anterior.
+  const addReplacement = createPendingOperation({
+    ...operationBase, operationId: crypto.randomUUID(), sequence,
+    payload: { kind: "workout_set_added", sessionId: session.id, set: replacement },
+  });
+  const removeOriginal = createPendingOperation({
+    ...operationBase, operationId: crypto.randomUUID(), sequence: sequence + 1,
+    payload: { kind: "workout_set_removed", sessionId: session.id, setId },
+  });
+  await persistSessionAndOperation(database, session, addReplacement, {
+    expectedSession: current, operationsAfter: [removeOriginal],
+  });
+  return { session };
 }
 
 export type FinishOfflineWorkoutSessionInput = {

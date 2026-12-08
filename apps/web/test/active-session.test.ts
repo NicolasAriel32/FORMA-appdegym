@@ -62,3 +62,10 @@ test("el aviso de instalar se pospone una semana y reconoce iPhone", () => {
   assert.equal(isIos("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5), true, "iPad se presenta como Mac con pantalla táctil");
   assert.equal(isIos("Mozilla/5.0 (Linux; Android 14)", 5), false);
 });
+
+test("avisa si el navegador no puede guardar el borrador", () => {
+  const storage = memoryStorage();
+  assert.equal(saveActiveSession(session, storage), true);
+  assert.equal(saveActiveSession({ ...session, exerciseIndex: 0 }, { setItem() { throw new Error("quota"); } }), false);
+  assert.equal(readActiveSession(storage)?.exerciseIndex, 1);
+});

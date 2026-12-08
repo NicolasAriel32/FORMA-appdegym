@@ -1,0 +1,39 @@
+.workout-recap {
+  width: min(100%, 32rem);
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #34374b;
+  border-radius: 22px 22px 0 0;
+  color: #f3f3fa;
+  background: #12141e;
+  box-shadow: 0 16px 70px #0009;
+}
+.workout-recap::backdrop { background: #060712c4; }
+.workout-recap-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: calc(100dvh - 1rem); }
+.workout-recap header { padding: 1rem 1rem .65rem; }
+.workout-recap h2 { font-size: clamp(1.35rem, 6vw, 1.85rem); }
+.workout-recap-summary { margin: .35rem 0 0; color: #b7bbce; font-size: .84rem; }
+.workout-recap-content { min-height: 0; padding: .25rem 1rem .75rem; overflow: auto; overscroll-behavior: contain; }
+.workout-recap-empty { color: #b7bbce; }
+.workout-recap-rows, .workout-recap-sets { margin: 0; padding: 0; list-style: none; }
+.workout-recap-rows { display: grid; gap: .5rem; }
+.workout-recap-row { padding: .65rem .75rem; border: 1px solid #303349; border-radius: 13px; background: #1b1e2d; }
+.workout-recap-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.workout-recap-row h3 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
+.workout-recap-row p { margin: .25rem 0 0; color: #b7bbce; font-size: .78rem; }
+.workout-recap-status { flex: none; padding: .18rem .45rem; border-radius: 100vw; color: #d3d6e5; background: #33374b; font-size: .71rem; white-space: nowrap; }
+.workout-recap-status.is-done { color: #b8e9cd; background: #244234; }
+.workout-recap-status.is-partial { color: #ffcfaa; background: #4c3227; }
+.workout-recap-sets { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+.workout-recap-sets li { display: flex; align-items: center; gap: .35rem; padding: .22rem .42rem; border-radius: .45rem; color: #eceafb; background: #262944; font-size: .72rem; }
+.workout-recap-set-number { color: #c9c3fa; font-weight: 850; }
+.workout-recap-go { min-height: 44px; margin-bottom: -.35rem; }
+.workout-recap footer { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .65rem 1rem calc(.8rem + env(safe-area-inset-bottom)); border-top: 1px solid #34374b; background: #12141e; }
+.workout-recap footer button { justify-content: center; min-height: 44px; padding: .55rem .45rem; text-align: center; }
+.workout-recap button:disabled { opacity: .55; cursor: default; }
+@media (min-width: 540px) {
+  .workout-recap { margin: auto; border-radius: 20px; }
+}

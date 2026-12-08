@@ -665,3 +665,17 @@ h1, h2, h3 { text-wrap: balance; }
 .effective-rows li.is-empty .effective-group, .effective-rows li.is-empty .effective-count { color: #6d7285; }
 .effective-help { margin: -4px 0 0; color: #b4b7c6; font-size: .76rem; line-height: 1.55; }
 .effective-help b { color: #f2f1fa; }
+
+/* Navegación dentro de la sesión sin marcar ejercicios como completados. */
+.workout-exercise-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .4rem; }
+.workout-exercise-nav button, .workout-exercise-nav select { min-height: 44px; }
+.workout-exercise-nav button { padding-inline: .5rem; }
+.workout-exercise-nav button:disabled { opacity: .45; }
+.workout-exercise-nav select { width: 100%; padding-inline: .5rem; color: inherit; background: #171321; border: 1px solid #514462; border-radius: .6rem; font: inherit; font-size: .82rem; text-overflow: ellipsis; }
+
+.workout-session-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
+.workout-session-tools button { min-height: 44px; flex: 1 1 auto; }
+.workout-picker-search { display: grid; gap: .35rem; margin: .75rem 0; }
+.workout-picker-search input { min-height: 44px; width: 100%; border: 1px solid #514462; border-radius: .6rem; padding: .6rem .75rem; background: #171321; color: inherit; font: inherit; }
+.workout-exercise-picker .swap-list button { min-height: 48px; grid-template-columns: 1fr; }
+.workout-exercise-picker .swap-copy small { opacity: .78; }

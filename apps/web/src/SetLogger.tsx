@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 import "./set-logger.css";
 import { Icon } from "./Icon.js";
@@ -32,6 +32,7 @@ type Props = {
   restByEffort: RestByEffort;
   onComplete: (loadKg: number, repetitions: number, effort: Effort) => Promise<boolean>;
   onRemove: (setId: string) => Promise<boolean>;
+  onEdit?: ((setId: string, loadKg: number, repetitions: number) => Promise<boolean>) | undefined;
   /** Nombre del siguiente ejercicio y cómo ir; sin siguiente, el botón no aparece. */
   next?: { name: string; onGo: () => void } | undefined;
 };
@@ -75,7 +76,7 @@ function setLabel(kind: EquipmentKind, loadKg: number, repetitions: number): str
 }
 
 /** Montalo con key={exerciseId}: cada ejercicio arranca con su propia planilla. */
-export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax = null, sets, disabled, rest, restByEffort, onComplete, onRemove, next }: Props): ReactElement {
+export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax = null, sets, disabled, rest, restByEffort, onComplete, onRemove, onEdit, next }: Props): ReactElement {
   const [extraRows, setExtraRows] = useState(0);
   const last = sets.at(-1);
   const startLoad = suggestion.loadKg ?? (kind === "bodyweight" ? 0 : null);
@@ -85,6 +86,9 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
   const [error, setError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const [whyOpen, setWhyOpen] = useState(false);
+  const [edit, setEdit] = useState<{ id: string; load: string; repetitions: string } | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const editingRequest = useRef(false);
 
   const planned = Math.max(target.sets + extraRows, sets.length);
   const upcoming = Math.max(planned - sets.length - 1, 0);
@@ -115,7 +119,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
   }
 
   async function complete(effort: Effort): Promise<void> {
-    if (busy || disabled) return;
+    if (busy || disabled || edit !== null || editingRequest.current) return;
     if (loadValue === null || repsValue === null) {
       setError(loadValue === null ? "Poné cuántos kilos usaste (0 si fue sin peso)." : "Poné cuántas repeticiones hiciste.");
       return;
@@ -133,7 +137,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
   }
 
   async function undo(set: LoggedSet, index: number): Promise<void> {
-    if (busy || disabled) return;
+    if (busy || disabled || edit !== null || editingRequest.current) return;
     setBusy(true);
     try {
       if (await onRemove(set.id)) {
@@ -144,6 +148,43 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
         setJustSaved(null);
       }
     } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit(set: LoggedSet): void {
+    setEdit({ id: set.id, load: String(set.loadKg).replace(".", ","), repetitions: String(set.repetitions) });
+    setEditError(null);
+  }
+
+  async function submitEdit(set: LoggedSet, index: number): Promise<void> {
+    if (!onEdit || edit?.id !== set.id || busy || disabled || editingRequest.current) return;
+    const weight = parseLoad(edit.load);
+    const repetitions = parseReps(edit.repetitions);
+    if (weight === null || repetitions === null) {
+      setEditError(weight === null ? "Poné cuántos kilos usaste (0 si fue sin peso)." : "Poné cuántas repeticiones hiciste.");
+      return;
+    }
+    if (set.loadKg === weight && set.repetitions === repetitions) { setEdit(null); return; }
+    editingRequest.current = true;
+    setBusy(true);
+    setEditError(null);
+    try {
+      if (!await onEdit(set.id, weight, repetitions)) {
+        setEditError("No se pudo corregir la serie. La versión anterior sigue registrada.");
+        return;
+      }
+      // Si la próxima serie conservaba los valores de esta, precargá los corregidos.
+      if (index === sets.length - 1) {
+        if (loadValue === set.loadKg) setLoad(formatKg(weight));
+        if (repsValue === set.repetitions) setReps(String(repetitions));
+      }
+      setEdit(null);
+      setJustSaved(null);
+    } catch {
+      setEditError("No se pudo corregir la serie. La versión anterior sigue registrada.");
+    } finally {
+      editingRequest.current = false;
       setBusy(false);
     }
   }
@@ -176,7 +217,21 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
       {sets.map((set, index) => <li key={set.id} className={justSaved === `${index}` ? "is-fresh" : undefined}>
         <span className={`sl-check is-${set.effort ?? "none"}`} aria-hidden="true"><Icon name="check" size={15} /></span>
         <span className="sl-done-text"><span className="sl-done-number">Serie {index + 1}{set.effort ? ` · ${effortOptions.find((option) => option.value === set.effort)?.label}` : ""}</span><strong>{kind === "bodyweight" && set.loadKg === 0 ? `${set.repetitions} reps` : `${formatKg(set.loadKg)} kg × ${set.repetitions}`}</strong></span>
-        <button type="button" className="sl-icon-button" onClick={() => void undo(set, index)} disabled={busy || disabled} aria-label={`Deshacer serie ${index + 1}`}><Icon name="undo" size={17} /></button>
+        <div className="sl-done-actions">
+          {onEdit && <button type="button" className="sl-text-button sl-edit-button" disabled={busy || disabled || edit !== null} aria-label={`Editar serie ${index + 1}`} onClick={() => openEdit(set)}>Editar</button>}
+          <button type="button" className="sl-icon-button" onClick={() => void undo(set, index)} disabled={busy || disabled || edit !== null} aria-label={`Deshacer serie ${index + 1}`}><Icon name="undo" size={17} /></button>
+        </div>
+        {edit?.id === set.id && <form className="sl-edit-form" aria-label={`Editar serie ${index + 1}`} noValidate onSubmit={(event) => { event.preventDefault(); void submitEdit(set, index); }}>
+          <div className="sl-edit-fields">
+            <label>Peso corregido (kg)<input inputMode="decimal" autoComplete="off" autoFocus value={edit.load} disabled={busy || disabled} onChange={(event) => { setEdit({ ...edit, load: event.target.value }); setEditError(null); }} /></label>
+            <label>Repeticiones corregidas<input inputMode="numeric" autoComplete="off" value={edit.repetitions} disabled={busy || disabled} onChange={(event) => { setEdit({ ...edit, repetitions: event.target.value }); setEditError(null); }} /></label>
+          </div>
+          {editError && <p className="sl-error" role="alert">{editError}</p>}
+          <div className="sl-edit-actions">
+            <button className="sl-text-button" type="button" disabled={busy} onClick={() => { setEdit(null); setEditError(null); }}>Cancelar edición</button>
+            <button className="primary-button" type="submit" disabled={busy || disabled}>{busy ? "Guardando…" : "Guardar corrección"}</button>
+          </div>
+        </form>}
       </li>)}
     </ol>}
 
@@ -225,7 +280,7 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
         </div>
       </div>
       {error && <p className="sl-error" role="alert">{error}</p>}
-      <fieldset className="sl-effort" disabled={busy || disabled}>
+      <fieldset className="sl-effort" disabled={busy || disabled || edit !== null}>
         <legend>{busy ? "Guardando…" : `¿Cómo salió la serie ${activeNumber}? Tocá para guardarla`}</legend>
         {effortOptions.map((option) => <button key={option.value} type="button" className={`sl-effort-button is-${option.value}`} onClick={() => void complete(option.value)}>
           <i aria-hidden="true" /><strong>{option.label}</strong><small>{option.hint}</small><span className="sl-effort-rest">Descanso {formatRest(restSecondsFor(option.value, restByEffort))}</span>

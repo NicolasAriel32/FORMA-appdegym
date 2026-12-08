@@ -4,6 +4,9 @@ import { OfflineMediaCard } from "./OfflineMediaCard.js";
 import { Icon, type IconName } from "./Icon.js";
 import { RoutineEditor } from "./RoutineEditor.js";
 import { SetLogger } from "./SetLogger.js";
+import { WorkoutExercisePicker } from "./WorkoutExercisePicker.js";
+import { WorkoutRecap, type WorkoutRecapRow } from "./WorkoutRecap.js";
+import { changeSessionPlan } from "./workout/session-plan.js";
 import { bestMarks, fetchMyAthlete, flushPendingMarks, formatKg, joinLeaderboard, saveBodyWeight, LIFTS, liftForDemonstration, publishMark, queueMarks, type Athlete, type AthleteSex, type PendingMark } from "./platform/leaderboard.js";
 const RankingView = lazy(() => import("./RankingView.js").then((module) => ({ default: module.RankingView })));
 import { routineImageFor, routineImages } from "./routineImages.js";
@@ -15,7 +18,7 @@ import { computeProgression, progressionFromXp, type Progression } from "../../.
 import { effectiveSetsThisWeek } from "../../../packages/domain/src/training-zones.js";
 import { bestOneRepMax, defaultRestByEffort, formatRest, REST_MAX_SECONDS, REST_MIN_SECONDS, recordSessions, restSecondsFor, restTableFor, suggestNext, type Effort, type GymEquipment, type RepTarget, type RestByEffort } from "../../../packages/domain/src/overload.js";
 import { roleFor } from "./exerciseRoles.js";
-import { alternativesFor, describeRole, roleHint, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
+import { describeRole, roleHint, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
 import { alertRestEnded, notificationPermission, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
 import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym } from "./training.js";
 import { ExerciseProgress } from "./ExerciseProgress.js";
@@ -44,6 +47,9 @@ import {
   listSessionsByOwner,
   openLocalDatabase,
   getWorkoutPlan,
+  saveWorkoutPosition,
+  saveWorkoutPlanChange,
+  activeWorkoutFrom,
   readPublishedCatalog,
   readCachedRoutines,
   saveCachedRoutines,
@@ -64,6 +70,7 @@ import { createConfiguredLazyAuthGateway } from "./platform/lazy-auth-gateway.js
 import {
   appendOfflineWorkoutSet,
   removeOfflineWorkoutSet,
+  editOfflineWorkoutSet,
   finishOfflineWorkoutSession,
   startOfflineWorkoutSession,
 } from "./workout/offline-session-service.js";
@@ -147,16 +154,25 @@ function readDemoPlans(): DemoPlan[] {
     new Set(plan.exerciseIds).size === plan.exerciseIds.length);
 }
 
+function deviceWorkoutId(startedAt: string): string { return `device-workout:${startedAt}`; }
+
+function resumableDeviceDraft(): ReturnType<typeof readActiveSession> {
+  const draft = readActiveSession();
+  return draft !== null && !readHistory().some(({ id }) => id === deviceWorkoutId(draft.startedAt)) ? draft : null;
+}
+
 export default function App(): ReactElement {
   const [online, setOnline] = useState(() => navigator.onLine);
   // Sesión que quedó a medias (el navegador cerró la pestaña): se retoma tal cual.
-  const [restored] = useState(() => readActiveSession());
+  const [restored] = useState(() => resumableDeviceDraft());
   const [activeTab, setActiveTab] = useState<AppTab>(restored ? "train" : "home");
   const [nutritionOpen, setNutritionOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [demoSessionStarted, setDemoSessionStarted] = useState(restored !== null);
   const [demoSetsByExercise, setDemoSetsByExercise] = useState<Record<string, WorkoutSetInput[]>>(() => restored?.setsByExercise ?? {});
   const savingSet = useRef(false);
+  const workoutLock = useRef(false);
+  const [workoutBusy, setWorkoutBusy] = useState<"starting" | "moving" | "finishing" | null>(null);
   const [activeWorkout, setActiveWorkout] = useState<WorkoutSession | null>(null);
   const [workoutExercises, setWorkoutExercises] = useState<WorkoutExercise[]>(() => restored?.exercises ?? defaultDemoSession);
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(restored?.exerciseIndex ?? 0);
@@ -215,12 +231,6 @@ export default function App(): ReactElement {
   const goal = profile !== null && "goal" in profile ? profile.goal : null;
   const targetDefaults = (exerciseId: string): RepTarget => defaultTargetFor(goal, exerciseId);
   const demoStartedAt = useRef<string | null>(restored?.startedAt ?? null);
-
-  // Cada serie, cambio de ejercicio o inicio queda guardado al instante en el teléfono.
-  useEffect(() => {
-    if (!demoSessionStarted) { clearActiveSession(); return; }
-    saveActiveSession({ name: workoutName, startedAt: demoStartedAt.current ?? new Date().toISOString(), exerciseIndex: currentExerciseIndex, exercises: workoutExercises, setsByExercise: demoSetsByExercise });
-  }, [demoSessionStarted, demoSetsByExercise, workoutExercises, workoutName, currentExerciseIndex]);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -318,24 +328,22 @@ export default function App(): ReactElement {
       openedDatabase = database;
       const sessions = await listSessionsByOwner(database, serverUser.id);
       const outbox = await listOutboxOperations(database);
-      const current = sessions.find((candidate) => candidate.status === "in_progress" || candidate.status === "paused");
-      const plan = current ? await getWorkoutPlan(database, current.id) : undefined;
       if (!active) { database.close(); return; }
       setOwnerDatabase({ ownerId: serverUser.id, database }); setLocalSessions(sessions); setRecoveryOperations(outbox.filter((operation) => operation.state === "recovery_required" || operation.state === "blocked"));
-      setActiveWorkout(current ?? null);
-      if (current !== undefined) {
-        // Older sessions have no saved plan. Restore only exercises evidenced by stored sets.
-        const exercises = plan?.exercises ?? [...new Set(current.sets.map((set) => set.exerciseId))].map((id) => ({
-          id, name: "Ejercicio de la sesión", muscle: "", color: "violet",
-        }));
-        setWorkoutExercises(exercises);
-        setWorkoutName(plan?.name ?? "Sesión recuperada");
-        const latestExercise = current.sets.at(-1)?.exerciseId;
-        setCurrentExerciseIndex(Math.max(0, exercises.findIndex((exercise) => exercise.id === latestExercise)));
-      }
     }).catch(() => { if (active) setWorkoutMessage("No se pudo abrir el almacenamiento local seguro."); });
     return () => { active = false; openedDatabase?.close(); };
   }, [serverUser]);
+
+  useEffect(() => {
+    if (localDatabase === null || demoSessionStarted || activeWorkout !== null || workoutBusy !== null) return;
+    const current = activeWorkoutFrom(localSessions ?? []);
+    if (!current) return;
+    let cancelled = false;
+    void getWorkoutPlan(localDatabase, current.id).then((plan) => {
+      if (!cancelled && !workoutLock.current) restoreAccountWorkout(current, plan);
+    }).catch(() => { if (!cancelled) setWorkoutMessage("No se pudo recuperar el plan de la sesión."); });
+    return () => { cancelled = true; };
+  }, [localDatabase, localSessions, demoSessionStarted, activeWorkout, workoutBusy]);
 
   useEffect(() => {
     if (!online || session === null || serverUser === null || apiBaseUrl === undefined || localDatabase === null) return;
@@ -433,53 +441,111 @@ export default function App(): ReactElement {
     setRecoveryOperations(operations.filter((operation) => operation.state === "recovery_required" || operation.state === "blocked"));
   }
 
+  function resumeWorkout(): void {
+    setNutritionOpen(false);
+    setSelectedRoutine(null);
+    setActiveTab("train");
+    window.scrollTo({ top: 0 });
+  }
+
+  function restoreAccountWorkout(current: WorkoutSession, plan: WorkoutPlanSnapshot | undefined): void {
+    // Para sesiones antiguas sin plan, recuperá los ejercicios que ya tienen series.
+    const exercises = plan?.exercises ?? [...new Set(current.sets.map((set) => set.exerciseId))].map((id) => ({
+      id, name: "Ejercicio de la sesión", muscle: "", color: "violet",
+    }));
+    const lastExercise = current.sets.at(-1)?.exerciseId;
+    const fallback = Math.max(0, exercises.findIndex((exercise) => exercise.id === lastExercise));
+    const savedIndex = plan?.exerciseIndex;
+    const index = savedIndex !== undefined && Number.isInteger(savedIndex)
+      ? Math.min(Math.max(savedIndex, 0), Math.max(exercises.length - 1, 0)) : fallback;
+    setWorkoutExercises(exercises);
+    setWorkoutName(plan?.name ?? "Sesión recuperada");
+    setCurrentExerciseIndex(index);
+    setActiveWorkout(current);
+    setWorkoutMessage(`Sesión recuperada: ${current.sets.length} ${current.sets.length === 1 ? "serie guardada" : "series guardadas"}.`);
+  }
+
+  function persistDeviceDraft(
+    patch: Partial<Parameters<typeof saveActiveSession>[0]> = {},
+  ): boolean {
+    return saveActiveSession({
+      name: workoutName, startedAt: demoStartedAt.current ?? new Date().toISOString(),
+      exerciseIndex: currentExerciseIndex, exercises: workoutExercises, setsByExercise: demoSetsByExercise,
+      ...patch,
+    });
+  }
+
   async function startWorkout(routine: RoutineSummary | null = null): Promise<void> {
-    setActiveTab("train"); setWorkoutMessage(null);
-    if (activeWorkout !== null || demoSessionStarted) {
-      setWorkoutMessage("Terminá la sesión activa para empezar otro plan.");
-      return;
-    }
-    if (!routine?.demoPlan && session && apiBaseUrl && !realWorkoutEnabled) {
+    resumeWorkout();
+    if (workoutLock.current || activeWorkout !== null || demoSessionStarted) return;
+    if (supabase && apiBaseUrl && (authLoading || (session && !realWorkoutEnabled))) {
       setWorkoutMessage("Esperá a que FORMA valide tu cuenta y cargue el almacenamiento local.");
       return;
     }
+    const catalogPlan = !routine?.demoPlan && realWorkoutEnabled;
     const plannedExercises = buildWorkoutExercises(routine, catalogExercises, targetDefaults);
-    if (routine?.api !== null && routine?.api !== undefined && plannedExercises.length === 0) {
-      setWorkoutMessage("No se pudo cargar la estructura oficial de esta rutina.");
-      return;
-    }
-    if (!routine?.demoPlan && realWorkoutEnabled && (catalogExercises === null || plannedExercises.length === 0)) {
+    if (catalogPlan && (catalogExercises === null || plannedExercises.length === 0)) {
       setWorkoutMessage("Esperá a que cargue el catálogo oficial para iniciar esta sesión.");
       return;
     }
-    setWorkoutExercises(plannedExercises.length > 0 ? plannedExercises : defaultDemoSession);
-    setCurrentExerciseIndex(0);
-    setWorkoutName(routine?.name ?? demoRoutines[0]!.name);
-    if (routine?.demoPlan || !realWorkoutEnabled || serverUser === null || localDatabase === null || clientInstanceId === null) { setDemoSetsByExercise({}); demoStartedAt.current = new Date().toISOString(); setDemoSessionStarted(true); return; }
+    workoutLock.current = true; setWorkoutBusy("starting"); setWorkoutMessage(null);
     try {
+      if (localDatabase && serverUser) {
+        const stored = activeWorkoutFrom(await listSessionsByOwner(localDatabase, serverUser.id));
+        if (stored) {
+          restoreAccountWorkout(stored, await getWorkoutPlan(localDatabase, stored.id));
+          return;
+        }
+      }
+      const exercises = plannedExercises.length > 0 ? plannedExercises : defaultDemoSession;
+      const name = routine?.name ?? demoRoutines[0]!.name;
       const timestamp = new Date().toISOString();
-      const result = await startOfflineWorkoutSession({ database: localDatabase, ownerId: serverUser.id as UserId, sessionId: crypto.randomUUID() as SessionId, operationId: crypto.randomUUID(), clientInstanceId, createdAt: timestamp, startedAt: timestamp, plan: { name: routine?.name ?? demoRoutines[0]!.name, exercises: plannedExercises } });
-      setActiveWorkout(result.session); setWorkoutMessage("Sesión guardada localmente. Quedará pendiente de sincronización.");
-      await refreshLocalSessions();
-      await refreshSyncAttention();
+      if (!catalogPlan || !serverUser || !localDatabase || !clientInstanceId) {
+        // Una segunda pestaña del mismo teléfono se reengancha a la sesión existente.
+        const draft = resumableDeviceDraft();
+        if (draft) {
+          demoStartedAt.current = draft.startedAt;
+          setWorkoutExercises(draft.exercises); setWorkoutName(draft.name);
+          setCurrentExerciseIndex(draft.exerciseIndex); setDemoSetsByExercise(draft.setsByExercise);
+          setDemoSessionStarted(true); setWorkoutMessage("Retomaste la sesión activa de este dispositivo.");
+          return;
+        }
+        demoStartedAt.current = timestamp;
+        const saved = persistDeviceDraft({ name, startedAt: timestamp, exercises, exerciseIndex: 0, setsByExercise: {} });
+        setWorkoutExercises(exercises); setWorkoutName(name); setCurrentExerciseIndex(0);
+        setDemoSetsByExercise({}); setDemoSessionStarted(true);
+        if (!saved) setWorkoutMessage("No se pudo guardar en el dispositivo. No cierres FORMA mientras entrenás.");
+        return;
+      }
+      const result = await startOfflineWorkoutSession({ database: localDatabase, ownerId: serverUser.id as UserId, sessionId: crypto.randomUUID() as SessionId, operationId: crypto.randomUUID(), clientInstanceId, createdAt: timestamp, startedAt: timestamp, plan: { name, exercises, exerciseIndex: 0 } });
+      setWorkoutExercises(exercises); setWorkoutName(name); setCurrentExerciseIndex(0);
+      setActiveWorkout(result.session); setWorkoutMessage("Sesión guardada en el dispositivo. Pendiente de sincronizar.");
+      void refreshLocalSessions().then(refreshSyncAttention).catch(() => undefined);
       void drainPendingOutbox();
-    } catch (error) { setWorkoutMessage(toErrorMessage(error, "No se pudo iniciar la sesión local.")); }
+    } catch (error) {
+      setWorkoutMessage(toErrorMessage(error, "No se pudo iniciar la sesión local."));
+      void refreshLocalSessions().catch(() => undefined);
+    } finally { workoutLock.current = false; setWorkoutBusy(null); }
   }
 
   async function completeSet(loadKg: number, repetitions: number, effort: Effort): Promise<boolean> {
-    if (savingSet.current) return false;
+    if (savingSet.current || workoutLock.current) return false;
     if (!Number.isFinite(loadKg) || loadKg < 0 || !Number.isInteger(repetitions) || repetitions <= 0) {
       setWorkoutMessage("Ingresá una carga válida y una cantidad de repeticiones mayor a cero.");
       return false;
     }
     const currentExercise = workoutExercises[currentExerciseIndex];
     if (currentExercise === undefined) return false;
-    if (!realWorkoutEnabled || serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
-      setDemoSetsByExercise((current) => ({
-        ...current,
-        [currentExercise.id]: [...(current[currentExercise.id] ?? []), { id: crypto.randomUUID(), loadKg, repetitions, effort }],
-      }));
+    if (demoSessionStarted) {
+      const sets = { ...demoSetsByExercise, [currentExercise.id]: [...(demoSetsByExercise[currentExercise.id] ?? []), { id: crypto.randomUUID(), loadKg, repetitions, effort }] };
+      const saved = persistDeviceDraft({ setsByExercise: sets });
+      setDemoSetsByExercise(sets);
+      setWorkoutMessage(saved ? "Serie guardada en el dispositivo." : "La serie quedó en memoria, pero no se pudo guardar. No cierres FORMA.");
       return true;
+    }
+    if (serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
+      setWorkoutMessage("No se pudo acceder a la sesión activa. No se registró la serie.");
+      return false;
     }
     const exercise = catalogExercises?.find((candidate) => candidate.id === currentExercise?.id && candidate.status === "published");
     if (exercise === undefined) { setWorkoutMessage("Este ejercicio no figura en el catálogo publicado. Podés conservar sus series y avanzar al siguiente."); return false; }
@@ -519,11 +585,15 @@ export default function App(): ReactElement {
   }
 
   async function removeWorkoutSet(setId: string): Promise<boolean> {
-    if (savingSet.current) return false;
-    if (!realWorkoutEnabled || serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
-      setDemoSetsByExercise((current) => Object.fromEntries(Object.entries(current).map(([exerciseId, sets]) => [exerciseId, sets.filter((set) => set.id !== setId)])));
+    if (savingSet.current || workoutLock.current) return false;
+    if (demoSessionStarted) {
+      const sets = Object.fromEntries(Object.entries(demoSetsByExercise).map(([id, entries]) => [id, entries.filter((set) => set.id !== setId)]));
+      const saved = persistDeviceDraft({ setsByExercise: sets });
+      setDemoSetsByExercise(sets);
+      setWorkoutMessage(saved ? "Serie borrada." : "No se pudo guardar este cambio. No cierres FORMA.");
       return true;
     }
+    if (serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) return false;
     savingSet.current = true;
     try {
       const result = await removeOfflineWorkoutSet({ database: localDatabase, ownerId: serverUser.id as UserId, sessionId: activeWorkout.id, operationId: crypto.randomUUID(), clientInstanceId, setId: setId as SetId, removedAt: new Date().toISOString() });
@@ -539,26 +609,37 @@ export default function App(): ReactElement {
     }
   }
 
-  async function finishWorkout(): Promise<void> {
-    if (!realWorkoutEnabled || serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
-      const demoSets = Object.entries(demoSetsByExercise).flatMap(([exerciseId, sets]) => sets.map((set) => ({ exerciseId, loadKg: set.loadKg, repetitions: set.repetitions, effort: set.effort })));
-      const records = personalRecords(demoSets, deviceHistory);
-      setDemoSessionStarted(false); setDemoSetsByExercise({});
-      if (demoSets.length > 0) saveDeviceSession(demoSets);
-      const rankingNote = await sendWorkoutMarks(demoSets);
-      setWorkoutMessage([records, rankingNote ?? (records ? null : "Sesión finalizada. Registrá series de sentadilla, banca, peso muerto o press militar para entrar al ranking.")].filter(Boolean).join(" "));
-      return;
-    }
+  async function finishWorkout(): Promise<boolean> {
+    if (workoutLock.current || savingSet.current || (!demoSessionStarted && !activeWorkout)) return false;
+    workoutLock.current = true; setWorkoutBusy("finishing");
     try {
+      if (demoSessionStarted) {
+        const sets = Object.entries(demoSetsByExercise).flatMap(([exerciseId, entries]) => entries.map((set) => ({ ...set, exerciseId })));
+        const records = personalRecords(sets, deviceHistory);
+        if (sets.length > 0) saveDeviceSession(sets); // Si falla, el borrador queda activo.
+        clearActiveSession(); demoStartedAt.current = null;
+        setDemoSessionStarted(false); setDemoSetsByExercise({});
+        setWorkoutMessage(sets.length > 0 ? `Sesión guardada en este dispositivo (${sets.length} ${sets.length === 1 ? "serie" : "series"}). ${records ?? ""}`.trim() : "Sesión cerrada sin series para guardar.");
+        void sendWorkoutMarks(sets).catch(() => undefined);
+        return true;
+      }
+      if (serverUser === null || localDatabase === null || activeWorkout === null || clientInstanceId === null) {
+        setWorkoutMessage("No se pudo acceder al almacenamiento de la sesión. No se cerró.");
+        return false;
+      }
       const result = await finishOfflineWorkoutSession({ database: localDatabase, ownerId: serverUser.id as UserId, sessionId: activeWorkout.id, operationId: crypto.randomUUID(), clientInstanceId, finishedAt: new Date().toISOString() });
       const records = personalRecords(result.session.sets, (localSessions ?? []).filter((candidate) => candidate.id !== result.session.id));
+      setLocalSessions((previous) => [result.session, ...(previous ?? []).filter(({ id }) => id !== result.session.id)]);
       setActiveWorkout(null);
-      const rankingNote = await sendWorkoutMarks(result.session.sets);
-      setWorkoutMessage(`Sesión finalizada con ${result.session.sets.length} series.${records ? ` ${records}` : ""}${rankingNote ? ` ${rankingNote}` : ""}`);
-      await refreshLocalSessions();
-      await refreshSyncAttention();
+      setWorkoutMessage(`Sesión guardada con ${result.session.sets.length} ${result.session.sets.length === 1 ? "serie" : "series"}.${records ? ` ${records}` : ""}`);
+      void sendWorkoutMarks(result.session.sets).catch(() => undefined);
+      void refreshLocalSessions().then(refreshSyncAttention).catch(() => undefined);
       void drainPendingOutbox();
-    } catch (error) { setWorkoutMessage(toErrorMessage(error, "No se pudo finalizar la sesión.")); }
+      return true;
+    } catch (error) {
+      setWorkoutMessage(demoSessionStarted ? "No se pudo guardar en el historial. Tu sesión sigue abierta; liberá espacio y volvé a intentar." : toErrorMessage(error, "No se pudo finalizar la sesión."));
+      return false;
+    } finally { workoutLock.current = false; setWorkoutBusy(null); }
   }
 
   /** "¡Récord personal en Press banca plano!" cuando el 1RM estimado supera todas las sesiones anteriores. */
@@ -577,6 +658,8 @@ export default function App(): ReactElement {
 
   /** Cierra la sesión del teléfono sin guardar nada (por ejemplo, una que quedó abierta de otro día). */
   function discardWorkout(): void {
+    if (workoutLock.current || !demoSessionStarted) return;
+    clearActiveSession(); demoStartedAt.current = null;
     setDemoSessionStarted(false); setDemoSetsByExercise({});
     setWorkoutMessage("Sesión descartada. No se guardó ninguna serie.");
   }
@@ -585,13 +668,13 @@ export default function App(): ReactElement {
   function saveDeviceSession(sets: Array<{ exerciseId: string; loadKg: number; repetitions: number; effort?: Effort | undefined }>): void {
     const finishedAt = new Date().toISOString();
     const entry = {
-      id: crypto.randomUUID(), ownerId: "device", status: "finished_local", createdAt: demoStartedAt.current ?? finishedAt,
+      id: deviceWorkoutId(demoStartedAt.current ?? finishedAt), ownerId: "device", status: "finished_local", createdAt: demoStartedAt.current ?? finishedAt,
       startedAt: demoStartedAt.current ?? finishedAt, finishedAt, planName: workoutName,
       sets: sets.map((set) => ({ id: crypto.randomUUID(), exerciseId: set.exerciseId, loadKg: set.loadKg, repetitions: set.repetitions, createdAt: finishedAt, ...(set.effort ? { effort: set.effort } : {}) })),
     } as unknown as DeviceSession;
     // Tope alto para no llenar el almacenamiento del navegador: unos 10 años a 4 sesiones por semana.
-    const next = [...readHistory(), entry].slice(-2000);
-    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* sin espacio: queda solo en memoria */ }
+    const next = [...readHistory().filter(({ id }) => id !== entry.id), entry].slice(-2000);
+    localStorage.setItem(historyKey, JSON.stringify(next));
     setDeviceHistory(next);
   }
 
@@ -616,20 +699,80 @@ export default function App(): ReactElement {
     setOnboardingOpen(false);
   }
 
-  /** Cambia el ejercicio actual por otro del mismo patrón, conservando series y rango del plan. */
-  function swapExercise(replacement: WorkoutExercise): void {
-    setWorkoutExercises((current) => current.map((exercise, index) => index !== currentExerciseIndex ? exercise : {
-      ...replacement,
-      ...(exercise.targetSets !== undefined ? { targetSets: exercise.targetSets } : {}),
-      ...(exercise.repMin !== undefined ? { repMin: exercise.repMin } : {}),
-      ...(exercise.repMax !== undefined ? { repMax: exercise.repMax } : {}),
-    }));
-    setWorkoutMessage(`Cambiaste a ${replacement.name}. El resto del plan sigue igual.`);
+  async function editWorkoutSet(setId: string, loadKg: number, repetitions: number): Promise<boolean> {
+    if (workoutLock.current || savingSet.current || !Number.isFinite(loadKg) || loadKg < 0 || !Number.isSafeInteger(repetitions) || repetitions <= 0) return false;
+    savingSet.current = true;
+    try {
+      if (demoSessionStarted) {
+        if (!Object.values(demoSetsByExercise).some((entries) => entries.some(({ id }) => id === setId))) return false;
+        const sets = Object.fromEntries(Object.entries(demoSetsByExercise).map(([id, entries]) => [id, entries.map((set) => set.id === setId ? { ...set, loadKg, repetitions } : set)]));
+        if (!persistDeviceDraft({ setsByExercise: sets })) throw new Error("No se pudo guardar la corrección. La serie original sigue intacta.");
+        setDemoSetsByExercise(sets);
+      } else {
+        if (!activeWorkout || !localDatabase || !serverUser || !clientInstanceId) return false;
+        const { session: updated } = await editOfflineWorkoutSet({
+          database: localDatabase, ownerId: serverUser.id as UserId, sessionId: activeWorkout.id,
+          clientInstanceId, setId: setId as SetId, loadKg, repetitions,
+        });
+        setActiveWorkout(updated);
+        void refreshLocalSessions().then(refreshSyncAttention).catch(() => undefined);
+        void drainPendingOutbox();
+      }
+      setWorkoutMessage("Corrección guardada en el dispositivo.");
+      return true;
+    } catch (error) {
+      setWorkoutMessage(toErrorMessage(error, "No se pudo corregir la serie."));
+      return false;
+    } finally { savingSet.current = false; }
   }
 
-  function goToNextExercise(): void {
-    setCurrentExerciseIndex((index) => Math.min(index + 1, Math.max(workoutExercises.length - 1, 0)));
-    setWorkoutMessage(null);
+  async function editWorkoutPlan(mode: "add" | "replace", selected: WorkoutExercise): Promise<boolean> {
+    if (workoutLock.current || savingSet.current || (!demoSessionStarted && (!activeWorkout || !localDatabase))) return false;
+    const next = changeSessionPlan({
+      mode, selected, exercises: workoutExercises, index: currentExerciseIndex,
+      registered: (id) => setsForExercise(id).length,
+      targetFor: (exercise) => sessionTargetOf(exercise, targetDefaults(exercise.id)),
+    });
+    if (!next) return false;
+
+    workoutLock.current = true;
+    setWorkoutBusy("moving");
+    try {
+      if (demoSessionStarted) {
+        if (!persistDeviceDraft({ exercises: next.exercises, exerciseIndex: next.index })) {
+          throw new Error("No se pudo guardar el cambio de ejercicios. La sesión sigue intacta.");
+        }
+      } else if (localDatabase && activeWorkout) {
+        await saveWorkoutPlanChange(localDatabase, activeWorkout, workoutExercises, {
+          sessionId: activeWorkout.id, name: workoutName, exercises: next.exercises, exerciseIndex: next.index,
+        });
+      }
+      setWorkoutExercises(next.exercises);
+      setCurrentExerciseIndex(next.index);
+      setWorkoutMessage(mode === "replace" ? `Reemplazo guardado: ${selected.name}.`
+        : next.existing ? `${selected.name} ya está en la sesión.` : `Agregaste ${selected.name} a esta sesión.`);
+      return true;
+    } catch (error) {
+      setWorkoutMessage(toErrorMessage(error, "No se pudo guardar el plan de esta sesión."));
+      return false;
+    } finally { workoutLock.current = false; setWorkoutBusy(null); }
+  }
+
+  async function goToExercise(index: number): Promise<void> {
+    if (workoutLock.current || savingSet.current || index === currentExerciseIndex || !workoutExercises[index]) return;
+    if (demoSessionStarted) {
+      const saved = persistDeviceDraft({ exerciseIndex: index });
+      setCurrentExerciseIndex(index);
+      setWorkoutMessage(saved ? null : "No se pudo guardar el ejercicio seleccionado.");
+      return;
+    }
+    if (!activeWorkout || !localDatabase) return;
+    workoutLock.current = true; setWorkoutBusy("moving");
+    try {
+      await saveWorkoutPosition(localDatabase, { sessionId: activeWorkout.id, name: workoutName, exercises: workoutExercises }, index);
+      setWorkoutMessage(null);
+    } catch { setWorkoutMessage("Podés seguir, pero no se pudo guardar en qué ejercicio quedaste."); }
+    finally { setCurrentExerciseIndex(index); workoutLock.current = false; setWorkoutBusy(null); }
   }
 
   function openRoutineEditor(routine: ApiRoutine | null = null, demoPlan: DemoPlan | null = null): void {
@@ -698,36 +841,50 @@ export default function App(): ReactElement {
   const currentWorkoutExercise = workoutExercise ?? { id: "", name: "Sin ejercicios recuperables", muscle: "", color: "violet" };
   const workoutExerciseDetails = (activeWorkout ? displayExercises : demoExercises)
     .find((exercise) => exercise.id === currentWorkoutExercise.id);
-  const exerciseSets = activeWorkout
-    ? activeWorkout.sets.filter((set) => set.exerciseId === currentWorkoutExercise.id)
-    : demoSetsByExercise[currentWorkoutExercise.id] ?? [];
+  function setsForExercise(id: string): WorkoutSetInput[] {
+    return activeWorkout ? activeWorkout.sets.filter((set) => set.exerciseId === id) : demoSetsByExercise[id] ?? [];
+  }
+  const exerciseSets = setsForExercise(currentWorkoutExercise.id);
+  const recapRows: WorkoutRecapRow[] = workoutExercises.map((exercise) => ({
+    id: exercise.id, name: exercise.name, targetSets: sessionTargetOf(exercise, targetDefaults(exercise.id)).sets,
+    sets: setsForExercise(exercise.id),
+  }));
+  const planIds = new Set(workoutExercises.map(({ id }) => id));
+  const recordedIds = new Set(activeWorkout?.sets.map(({ exerciseId }) => exerciseId) ?? Object.keys(demoSetsByExercise));
+  for (const id of recordedIds) {
+    if (planIds.has(id)) continue;
+    const sets = setsForExercise(id);
+    if (sets.length > 0) recapRows.push({ id, name: displayExercises.find((entry) => entry.id === id)?.name ?? "Ejercicio registrado", targetSets: sets.length, sets });
+  }
   const completedSets = activeWorkout?.sets.length
     ?? Object.values(demoSetsByExercise).reduce((total, sets) => total + sets.length, 0);
-  const trainingHistory: WorkoutSession[] = activeWorkout !== null ? (localSessions ?? []).filter((candidate) => candidate.id !== activeWorkout.id) : deviceHistory;
-  const currentTarget = targetOf(currentWorkoutExercise, targetDefaults(currentWorkoutExercise.id));
+  const sessionInProgress = demoSessionStarted || activeWorkout !== null;
+  const historyOnThisDevice = [...(localSessions ?? []), ...deviceHistory];
+  const trainingHistory = (activeWorkout !== null ? localSessions ?? [] : deviceHistory).filter((candidate) => candidate.id !== activeWorkout?.id);
+  const currentTarget = sessionTargetOf(currentWorkoutExercise, targetDefaults(currentWorkoutExercise.id));
   const currentKind = equipmentFor({ id: currentWorkoutExercise.id, name: currentWorkoutExercise.name, ...(workoutExerciseDetails ? { equipment: workoutExerciseDetails.education.equipment } : {}) });
   const currentLogs = exerciseLogs(trainingHistory, currentWorkoutExercise.id);
   const currentSuggestion = suggestNext(currentLogs, currentTarget, currentKind, gym);
   const currentOneRepMax = bestOneRepMax(currentLogs.flatMap((log) => log.sets));
   const currentRole = currentWorkoutExercise.id ? roleFor(currentWorkoutExercise) : undefined;
-  const swapPool: WorkoutExercise[] = activeWorkout
+  const sessionCatalog: WorkoutExercise[] = activeWorkout
     ? (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise, index) => ({ id: exercise.id, name: exercise.name, muscle: exercise.targetMuscles.join(" · ") || exercise.description || "Ejercicio oficial", color: ["violet", "blue", "green", "orange"][index % 4] ?? "violet" }))
     : demoWorkoutExercises;
-  const swapOptions = currentRole === undefined ? [] : alternativesFor(currentRole, currentWorkoutExercise.id, swapPool.filter((exercise) => !workoutExercises.some((planned) => planned.id === exercise.id)), (exercise) => exercise.id, roleFor);
   function updateGym(next: GymEquipment): void {
     try { saveGym(next); } catch { /* sin espacio: queda solo en memoria */ }
     setGym(next);
   }
-  return <div className="app-shell"><div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" /><header className="topbar"><div className="brand-mark" aria-label="FORMA"><span className="brand-symbol">F</span><span>FORMA</span></div><div className="topbar-actions"><span className={`sync-pill ${online ? "is-online" : "is-offline"}`}><span className="sync-dot" aria-hidden="true" />{online ? "Online" : "Offline"}</span><button className="profile-button" type="button" aria-label="Abrir perfil" onClick={() => { supabase?.preload(); setProfileOpen(true); }}>{session?.user.email?.slice(0, 1).toUpperCase() ?? "N"}</button></div></header><main className="app-content">{recoveryOperations.length > 0 ? <SyncRecoveryBanner count={recoveryOperations.length} onOpen={() => setRecoveryOpen(true)} /> : null}{nutritionOpen ? <Suspense fallback={<p className="lazy-loading" role="status">Cargando nutrición…</p>}><NutritionView key={serverUser?.id ?? "demo"} ownerId={serverUser?.id ?? null} onBack={() => setNutritionOpen(false)} /></Suspense> : activeTab === "home" ? <HomeView profile={profile} demoPlans={demoPlans} sessions={localSessions ?? deviceHistory} history={deviceHistory} onStart={(routine) => void startWorkout(routine)} onSetup={() => setOnboardingOpen(true)} onOpenProgress={() => { setActiveTab("progress"); setProgressSection("mine"); window.scrollTo({ top: 0 }); }} onCreate={() => openRoutineEditor()} onOpenRoutine={openRoutine} onOpenNutrition={() => setNutritionOpen(true)} onOpenRanking={() => { setActiveTab("progress"); setProgressSection("ranking"); window.scrollTo({ top: 0 }); }} hiddenTemplates={hiddenTemplates} /> : null}{activeTab === "routines" ? <RoutinesView demoPlans={demoPlans} hiddenTemplates={hiddenTemplates} onDelete={deleteRoutine} onRestoreTemplates={restoreTemplates} routines={routines} loading={routinesLoading} message={routineMessage} catalogExercises={catalogExercises ?? []} onCreate={() => openRoutineEditor()} onEdit={openRoutineEditor} onOpenRoutine={openRoutine} /> : null}{activeTab === "train" ? <TrainView key={activeWorkout?.id ?? (demoSessionStarted ? "demo-activa" : "sin-sesion")} started={demoSessionStarted || activeWorkout !== null} activeSession={activeWorkout} workoutName={workoutName} currentExercise={currentWorkoutExercise} exerciseDetails={workoutExerciseDetails} nextExercise={workoutExercises[currentExerciseIndex + 1] ?? null} currentExerciseIndex={currentExerciseIndex} totalExercises={workoutExercises.length} exerciseSets={exerciseSets} completedSets={completedSets} target={currentTarget} kind={currentKind} gym={gym} suggestion={currentSuggestion} oneRepMax={currentOneRepMax} role={currentRole} swapOptions={swapOptions} onSwap={swapExercise} message={workoutMessage} onStart={() => void startWorkout()} onCompleteSet={completeSet} onRemoveSet={removeWorkoutSet} onNextExercise={goToNextExercise} onFinish={() => void finishWorkout()} onDiscard={activeWorkout === null ? discardWorkout : undefined} /> : null}{activeTab === "progress" ? <><div className="segmented-control progress-switch" role="group" aria-label="Sección de progreso"><button type="button" className={progressSection === "mine" ? "is-selected" : undefined} aria-pressed={progressSection === "mine"} onClick={() => setProgressSection("mine")}>Mi progreso</button><button type="button" className={progressSection === "ranking" ? "is-selected" : undefined} aria-pressed={progressSection === "ranking"} onClick={() => setProgressSection("ranking")}>Ranking</button></div>{progressSection === "mine" ? <ProgressView sessions={localSessions ?? deviceHistory} exerciseNames={exerciseNameMap(displayExercises)} /> : <Suspense fallback={<p className="lazy-loading" role="status">Cargando ranking…</p>}><RankingView loadClient={supabase?.client ?? null} signedIn={session !== null} athlete={athlete} online={online} refreshKey={rankingRefresh} onCreateAccount={() => { setAccountMode("signup"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onSignIn={() => { setAccountMode("signin"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onJoin={joinRanking} onPublish={publishRankingMark} onSaveBodyWeight={saveRankingBodyWeight} /></Suspense>}</> : null}{activeTab === "exercises" ? <ExercisesView query={exerciseQuery} onQueryChange={setExerciseQuery} exercises={filteredExercises} loading={catalogLoading} message={catalogMessage} source={catalogExercises === null ? "demo" : "api"} /> : null}</main>{onboardingOpen ? <Onboarding initial={profile !== null && "goal" in profile ? profile : null} onDone={completeOnboarding} onSkip={skipOnboarding} /> : null}<nav className="bottom-nav" aria-label="Navegación principal">{tabs.map((tab) => <button className={`nav-item ${activeTab === tab.id ? "is-active" : ""} ${tab.id === "train" ? "train-nav-item" : ""}`} type="button" key={tab.id} onClick={() => { setNutritionOpen(false); setActiveTab(tab.id); }}><span className={tab.id === "train" ? "train-nav-icon" : "nav-icon"}><Icon name={tab.icon} size={tab.id === "train" ? 21 : 19} /></span><span>{tab.label}</span></button>)}</nav>{profileOpen ? <ProfileDrawer session={session} serverUser={serverUser} authLoading={authLoading} authBusy={authBusy} authMessage={authMessage} serverIdentityLoading={serverIdentityLoading} serverIdentityMessage={serverIdentityMessage} email={email} password={password} supabaseConfigured={supabase !== null} online={online} mode={accountMode} signUpName={signUpName} signUpSex={signUpSex} athlete={athlete} gym={gym} onGymChange={updateGym} onModeChange={(mode) => { setAccountMode(mode); setAuthMessage(null); }} onSignUpNameChange={setSignUpName} onSignUpSexChange={setSignUpSex} onOpenRanking={() => { setProfileOpen(false); setNutritionOpen(false); setActiveTab("progress"); setProgressSection("ranking"); }} onClose={() => setProfileOpen(false)} onSubmit={(event) => void handleSubmit(event)} onEmailChange={setEmail} onPasswordChange={setPassword} onSignOut={() => void handleSignOut()} /> : null}{selectedRoutine ? <RoutineDetail routine={selectedRoutine} targetDefaults={targetDefaults} catalogExercises={catalogExercises ?? []} onClose={() => setSelectedRoutine(null)} onStart={() => { setSelectedRoutine(null); void startWorkout(selectedRoutine); }} onEdit={selectedRoutine.demoPlan ? () => { setSelectedRoutine(null); openRoutineEditor(null, selectedRoutine.demoPlan); } : selectedRoutineForEdit === undefined || selectedRoutineForEdit === null ? undefined : () => { setSelectedRoutine(null); openRoutineEditor(selectedRoutineForEdit); }} /> : null}{routineEditorOpen ? <RoutineEditor roleOf={roleFor} mode={demoEditor ? "demo" : editingRoutine === null ? "create" : "edit"} initialName={editingDemoPlan?.name ?? editingRoutine?.name ?? ""} initialDescription={editingDemoPlan?.description ?? editingRoutine?.description ?? ""} initialTargets={Object.fromEntries(Object.entries(editingDemoPlan?.targets ?? {}).map(([id, target]) => [id, sanitizeTarget(target, targetDefaults(id))]))} targetDefaults={targetDefaults} initialExerciseIds={editingDemoPlan?.exerciseIds ?? editingRoutine?.exercises.filter((item) => item.status === "active").sort((a, b) => a.position - b.position).map((item) => item.exerciseId) ?? []} message={routineMessage} exercises={demoEditor ? demoWorkoutExercises.map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.muscle })) : (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.targetMuscles.join(", ") || exercise.description || "Ejercicio oficial" }))} saving={routineSaving} online={online} onClose={() => setRoutineEditorOpen(false)} onSave={(name, description, exerciseIds, targets) => void saveRoutine(name, description, exerciseIds, targets)} /> : null}{recoveryOpen ? <SyncRecoveryDetails operations={recoveryOperations} onClose={() => setRecoveryOpen(false)} /> : null}</div>;
+  return <div className="app-shell"><div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" /><header className="topbar"><div className="brand-mark" aria-label="FORMA"><span className="brand-symbol">F</span><span>FORMA</span></div><div className="topbar-actions"><span className={`sync-pill ${online ? "is-online" : "is-offline"}`}><span className="sync-dot" aria-hidden="true" />{online ? "Online" : "Offline"}</span><button className="profile-button" type="button" aria-label="Abrir perfil" onClick={() => { supabase?.preload(); setProfileOpen(true); }}>{session?.user.email?.slice(0, 1).toUpperCase() ?? "N"}</button></div></header><main className="app-content">{recoveryOperations.length > 0 ? <SyncRecoveryBanner count={recoveryOperations.length} onOpen={() => setRecoveryOpen(true)} /> : null}{nutritionOpen ? <Suspense fallback={<p className="lazy-loading" role="status">Cargando nutrición…</p>}><NutritionView key={serverUser?.id ?? "demo"} ownerId={serverUser?.id ?? null} onBack={() => setNutritionOpen(false)} /></Suspense> : activeTab === "home" ? <HomeView profile={profile} demoPlans={demoPlans} sessions={historyOnThisDevice} history={deviceHistory} activeWorkoutName={sessionInProgress ? workoutName : null} starting={workoutBusy === "starting"} onResume={resumeWorkout} onStart={(routine) => void startWorkout(routine)} onSetup={() => setOnboardingOpen(true)} onOpenProgress={() => { setActiveTab("progress"); setProgressSection("mine"); window.scrollTo({ top: 0 }); }} onCreate={() => openRoutineEditor()} onOpenRoutine={openRoutine} onOpenNutrition={() => setNutritionOpen(true)} onOpenRanking={() => { setActiveTab("progress"); setProgressSection("ranking"); window.scrollTo({ top: 0 }); }} hiddenTemplates={hiddenTemplates} /> : null}{activeTab === "routines" ? <RoutinesView demoPlans={demoPlans} hiddenTemplates={hiddenTemplates} onDelete={deleteRoutine} onRestoreTemplates={restoreTemplates} routines={routines} loading={routinesLoading} message={routineMessage} catalogExercises={catalogExercises ?? []} onCreate={() => openRoutineEditor()} onEdit={openRoutineEditor} onOpenRoutine={openRoutine} /> : null}{activeTab === "train" ? <TrainView key={activeWorkout?.id ?? (demoSessionStarted ? "demo-activa" : "sin-sesion")} started={sessionInProgress} busy={workoutBusy} exercises={workoutExercises} activeSession={activeWorkout} workoutName={workoutName} currentExercise={currentWorkoutExercise} exerciseDetails={workoutExerciseDetails} nextExercise={workoutExercises[currentExerciseIndex + 1] ?? null} currentExerciseIndex={currentExerciseIndex} totalExercises={workoutExercises.length} exerciseSets={exerciseSets} completedSets={completedSets} target={currentTarget} kind={currentKind} gym={gym} suggestion={currentSuggestion} oneRepMax={currentOneRepMax} role={currentRole} catalog={sessionCatalog} recapRows={recapRows} onEditPlan={editWorkoutPlan} message={workoutMessage} onStart={() => void startWorkout()} onCompleteSet={completeSet} onRemoveSet={removeWorkoutSet} onEditSet={editWorkoutSet} onGoToExercise={(index) => void goToExercise(index)} onFinish={finishWorkout} onDiscard={activeWorkout === null ? discardWorkout : undefined} /> : null}{activeTab === "progress" ? <><div className="segmented-control progress-switch" role="group" aria-label="Sección de progreso"><button type="button" className={progressSection === "mine" ? "is-selected" : undefined} aria-pressed={progressSection === "mine"} onClick={() => setProgressSection("mine")}>Mi progreso</button><button type="button" className={progressSection === "ranking" ? "is-selected" : undefined} aria-pressed={progressSection === "ranking"} onClick={() => setProgressSection("ranking")}>Ranking</button></div>{progressSection === "mine" ? <ProgressView sessions={historyOnThisDevice} exerciseNames={exerciseNameMap(displayExercises)} /> : <Suspense fallback={<p className="lazy-loading" role="status">Cargando ranking…</p>}><RankingView loadClient={supabase?.client ?? null} signedIn={session !== null} athlete={athlete} online={online} refreshKey={rankingRefresh} onCreateAccount={() => { setAccountMode("signup"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onSignIn={() => { setAccountMode("signin"); setAuthMessage(null); supabase?.preload(); setProfileOpen(true); }} onJoin={joinRanking} onPublish={publishRankingMark} onSaveBodyWeight={saveRankingBodyWeight} /></Suspense>}</> : null}{activeTab === "exercises" ? <ExercisesView query={exerciseQuery} onQueryChange={setExerciseQuery} exercises={filteredExercises} loading={catalogLoading} message={catalogMessage} source={catalogExercises === null ? "demo" : "api"} /> : null}</main>{onboardingOpen ? <Onboarding initial={profile !== null && "goal" in profile ? profile : null} onDone={completeOnboarding} onSkip={skipOnboarding} /> : null}<nav className="bottom-nav" aria-label="Navegación principal">{tabs.map((tab) => <button className={`nav-item ${activeTab === tab.id ? "is-active" : ""} ${tab.id === "train" ? "train-nav-item" : ""}`} type="button" key={tab.id} onClick={() => { setNutritionOpen(false); setActiveTab(tab.id); }}><span className={tab.id === "train" ? "train-nav-icon" : "nav-icon"}><Icon name={tab.icon} size={tab.id === "train" ? 21 : 19} /></span><span>{tab.label}</span></button>)}</nav>{profileOpen ? <ProfileDrawer session={session} serverUser={serverUser} authLoading={authLoading} authBusy={authBusy} authMessage={authMessage} serverIdentityLoading={serverIdentityLoading} serverIdentityMessage={serverIdentityMessage} email={email} password={password} supabaseConfigured={supabase !== null} online={online} mode={accountMode} signUpName={signUpName} signUpSex={signUpSex} athlete={athlete} gym={gym} onGymChange={updateGym} onModeChange={(mode) => { setAccountMode(mode); setAuthMessage(null); }} onSignUpNameChange={setSignUpName} onSignUpSexChange={setSignUpSex} onOpenRanking={() => { setProfileOpen(false); setNutritionOpen(false); setActiveTab("progress"); setProgressSection("ranking"); }} onClose={() => setProfileOpen(false)} onSubmit={(event) => void handleSubmit(event)} onEmailChange={setEmail} onPasswordChange={setPassword} onSignOut={() => void handleSignOut()} /> : null}{selectedRoutine ? <RoutineDetail routine={selectedRoutine} targetDefaults={targetDefaults} catalogExercises={catalogExercises ?? []} activeWorkoutName={sessionInProgress ? workoutName : null} starting={workoutBusy === "starting"} onClose={() => setSelectedRoutine(null)} onStart={() => { setSelectedRoutine(null); void startWorkout(selectedRoutine); }} onEdit={selectedRoutine.demoPlan ? () => { setSelectedRoutine(null); openRoutineEditor(null, selectedRoutine.demoPlan); } : selectedRoutineForEdit === undefined || selectedRoutineForEdit === null ? undefined : () => { setSelectedRoutine(null); openRoutineEditor(selectedRoutineForEdit); }} /> : null}{routineEditorOpen ? <RoutineEditor roleOf={roleFor} mode={demoEditor ? "demo" : editingRoutine === null ? "create" : "edit"} initialName={editingDemoPlan?.name ?? editingRoutine?.name ?? ""} initialDescription={editingDemoPlan?.description ?? editingRoutine?.description ?? ""} initialTargets={Object.fromEntries(Object.entries(editingDemoPlan?.targets ?? {}).map(([id, target]) => [id, sanitizeTarget(target, targetDefaults(id))]))} targetDefaults={targetDefaults} initialExerciseIds={editingDemoPlan?.exerciseIds ?? editingRoutine?.exercises.filter((item) => item.status === "active").sort((a, b) => a.position - b.position).map((item) => item.exerciseId) ?? []} message={routineMessage} exercises={demoEditor ? demoWorkoutExercises.map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.muscle })) : (catalogExercises ?? []).filter((exercise) => exercise.status === "published").map((exercise) => ({ id: exercise.id, name: exercise.name, description: exercise.targetMuscles.join(", ") || exercise.description || "Ejercicio oficial" }))} saving={routineSaving} online={online} onClose={() => setRoutineEditorOpen(false)} onSave={(name, description, exerciseIds, targets) => void saveRoutine(name, description, exerciseIds, targets)} /> : null}{recoveryOpen ? <SyncRecoveryDetails operations={recoveryOperations} onClose={() => setRecoveryOpen(false)} /> : null}</div>;
 }
 
 type HomeProps = {
   profile: StoredProfile | null; demoPlans: DemoPlan[]; sessions: WorkoutSession[]; history: DeviceSession[]; hiddenTemplates: string[];
+  activeWorkoutName: string | null; starting: boolean; onResume: () => void;
   onStart: (routine: RoutineSummary) => void; onSetup: () => void; onOpenProgress: () => void; onCreate: () => void;
   onOpenRoutine: (routine: RoutineSummary) => void; onOpenNutrition: () => void; onOpenRanking: () => void;
 };
 
-function HomeView({ profile, demoPlans, sessions, history, hiddenTemplates, onStart, onSetup, onOpenProgress, onCreate, onOpenRoutine, onOpenNutrition, onOpenRanking }: HomeProps): ReactElement {
+function HomeView({ profile, demoPlans, sessions, history, hiddenTemplates, activeWorkoutName, starting, onResume, onStart, onSetup, onOpenProgress, onCreate, onOpenRoutine, onOpenNutrition, onOpenRanking }: HomeProps): ReactElement {
   const configured = profile !== null && "goal" in profile ? profile : null;
   const starter = configured ? configured.planIds.flatMap((id) => demoPlans.filter((plan) => plan.id === id)) : [];
   const plans = (starter.length > 0 ? starter : demoPlans).map(demoPlanCard);
@@ -749,14 +906,17 @@ function HomeView({ profile, demoPlans, sessions, history, hiddenTemplates, onSt
       {configured ? <button className="text-button" type="button" onClick={onSetup}>Ajustar mi plan <Icon name="chevron" size={14} /></button> : null}
     </section>
     <InstallCard />
-    {today ? <section className="featured-workout home-hero">
+    {activeWorkoutName !== null ? <section className="quick-start-row">
+      <div><span className="card-kicker">SESIÓN ACTIVA</span><strong>{activeWorkoutName}</strong></div>
+      <button className="primary-button" type="button" onClick={onResume}>Retomar entrenamiento</button>
+    </section> : today ? <section className="featured-workout home-hero">
       <div className="featured-glow" aria-hidden="true" />
       <div className="featured-copy">
         <span className="card-kicker">{kicker}</span>
         <h2>{first}{rest.length > 0 ? <><br /><span>{rest.join(" · ")}</span></> : null}</h2>
         <p><Icon name="clock" size={15} /> {exerciseCount} ejercicios{minutes ? <> <span className="bullet">•</span> {minutes}</> : null}</p>
         {configured ? <div className="featured-progress"><span><i style={{ width: `${Math.min(100, Math.round((week.sessions / configured.days) * 100))}%` }} /></span><small>{week.sessions} de {configured.days} sesiones esta semana</small></div> : null}
-        <button className="primary-button" type="button" onClick={() => onStart(today)}>Empezar sesión <Icon name="arrow" size={17} /></button>
+        <button className="primary-button" type="button" disabled={starting} onClick={() => onStart(today)}>{starting ? "Iniciando…" : "Empezar sesión"} <Icon name="arrow" size={17} /></button>
       </div>
       {photo ? <div className="muscle-orb has-photo" role="img" aria-label={`Entrenamiento: ${today.name}`}><img className="orb-photo" src={photo.thumb} alt="" width={360} height={360} decoding="async" /><div className="orb-ring orb-ring-one" aria-hidden="true" /><span className="orb-caption" aria-hidden="true"><b>{focus}</b></span></div> : null}
     </section> : null}
@@ -797,7 +957,7 @@ function RoutinesView({ demoPlans, hiddenTemplates, onDelete, onRestoreTemplates
       })()}</div>)}</div>{!real && hiddenTemplates.length > 0 ? <button className="text-button restore-templates" type="button" onClick={onRestoreTemplates}>Mostrar plantillas ocultas ({hiddenTemplates.length})</button> : null}{real && routines.length === 0 ? <div className="empty-workout-card compact-empty"><p className="eyebrow">SIN RUTINAS</p><h2>Creá tu primera rutina.</h2><p>La estructura se edita online y queda protegida por tu identidad.</p><button className="primary-button" type="button" onClick={onCreate}>Crear rutina <Icon name="plus" size={17} /></button></div> : null}<small className="screen-footnote">{real ? `${catalogExercises.length} ejercicios oficiales disponibles para editar.` : "Tus planes y entrenamientos se guardan en este teléfono."}</small></div>;
 }
 
-function TrainView({ started, activeSession, workoutName, currentExercise, exerciseDetails, nextExercise, currentExerciseIndex, totalExercises, exerciseSets, completedSets, target, kind, gym, suggestion, oneRepMax, role, swapOptions, onSwap, message, onStart, onCompleteSet, onRemoveSet, onNextExercise, onFinish, onDiscard }: { started: boolean; activeSession: WorkoutSession | null; workoutName: string; currentExercise: WorkoutExercise; exerciseDetails: ExerciseCard | undefined; nextExercise: WorkoutExercise | null; currentExerciseIndex: number; totalExercises: number; exerciseSets: WorkoutSetInput[]; completedSets: number; target: RepTarget; kind: ReturnType<typeof equipmentFor>; gym: GymEquipment; suggestion: ReturnType<typeof suggestNext>; oneRepMax: number | null; role: RoleInfo | undefined; swapOptions: WorkoutExercise[]; onSwap: (exercise: WorkoutExercise) => void; message: string | null; onStart: () => void; onCompleteSet: (loadKg: number, repetitions: number, effort: Effort) => Promise<boolean>; onRemoveSet: (setId: string) => Promise<boolean>; onNextExercise: () => void; onFinish: () => void; onDiscard: (() => void) | undefined }): ReactElement {
+function TrainView({ started, busy, exercises, activeSession, workoutName, currentExercise, exerciseDetails, nextExercise, currentExerciseIndex, totalExercises, exerciseSets, completedSets, target, kind, gym, suggestion, oneRepMax, role, catalog, recapRows, onEditPlan, message, onStart, onCompleteSet, onRemoveSet, onEditSet, onGoToExercise, onFinish, onDiscard }: { started: boolean; busy: "starting" | "moving" | "finishing" | null; exercises: WorkoutExercise[]; activeSession: WorkoutSession | null; workoutName: string; currentExercise: WorkoutExercise; exerciseDetails: ExerciseCard | undefined; nextExercise: WorkoutExercise | null; currentExerciseIndex: number; totalExercises: number; exerciseSets: WorkoutSetInput[]; completedSets: number; target: RepTarget; kind: ReturnType<typeof equipmentFor>; gym: GymEquipment; suggestion: ReturnType<typeof suggestNext>; oneRepMax: number | null; role: RoleInfo | undefined; catalog: WorkoutExercise[]; recapRows: WorkoutRecapRow[]; onEditPlan: (mode: "add" | "replace", exercise: WorkoutExercise) => Promise<boolean>; message: string | null; onStart: () => void; onCompleteSet: (loadKg: number, repetitions: number, effort: Effort) => Promise<boolean>; onRemoveSet: (setId: string) => Promise<boolean>; onEditSet: (setId: string, loadKg: number, repetitions: number) => Promise<boolean>; onGoToExercise: (index: number) => void; onFinish: () => Promise<boolean>; onDiscard: (() => void) | undefined }): ReactElement {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const workoutVideoRef = useRef<HTMLVideoElement>(null);
@@ -816,7 +976,8 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
     ? { title: "¡Descanso terminado!", body: `${currentExercise.name}: vamos con la serie ${exerciseSets.length + 1}.` }
     : { title: "¡Descanso terminado!", body: `Seguí con ${nextExercise.name}.` };
   const [setPending, setSetPending] = useState(false);
-  const [swapOpen, setSwapOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<"add" | "replace" | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
   const accessory = role?.role === "accessory";
   const restTable = restTableFor(restPrefs, accessory);
   useEffect(() => {
@@ -869,13 +1030,45 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
     setAlerts(await requestNotificationPermission());
   }
 
+  function navigate(index: number): void {
+    if (setPending || busy !== null || index === currentExerciseIndex) return;
+    skipRest();
+    onGoToExercise(index);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   const actual = activeSession !== null;
 
   const demonstration = demonstrationFor(currentExercise);
-  if (!started) return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">MODO ENTRENAMIENTO</p><h1>Entrenar</h1><p className="screen-subtitle">Tu sesión queda guardada localmente mientras entrenás.</p></div><span className="offline-badge"><Icon name="bolt" size={14} /> Offline ready</span></section>{message ? <p className="status-line" role="status">{message}</p> : null}<section className="empty-workout-card has-photo"><div className="empty-workout-photo"><img src={routineImages.legs.hero} alt="" width={1200} height={800} decoding="async" /></div><p className="eyebrow">LISTO PARA EMPEZAR</p><h2>Tu próxima sesión está acá.</h2><p>Iniciá una rutina y registrá cada serie sin depender de la conexión.</p><button className="primary-button" type="button" onClick={onStart}>Comenzar Piernas <Icon name="arrow" size={17} /></button></section><section className="training-principles"><span><Icon name="bolt" size={16} /><b>Offline first</b><small>Guardado inmediato</small></span><span><Icon name="clock" size={16} /><b>Descanso</b><small>Controlá tu ritmo</small></span><span><Icon name="check" size={16} /><b>Progreso</b><small>Serie por serie</small></span></section></div>;
-  return <div className="screen-stack workout-screen"><section className="active-workout-header"><div><span className="live-label"><span className="live-dot" /> SESIÓN ACTIVA</span><h1>{workoutName.split(" · ")[0]} <span>{workoutName.includes(" · ") ? `· ${workoutName.split(" · ").slice(1).join(" · ")}` : ""}</span></h1><p className="screen-subtitle">{actual ? "Guardado local" : "Sesión demo"} <span className="bullet">•</span> {completedSets} {completedSets === 1 ? "serie" : "series"}</p></div><WorkoutStopwatch /></section>{message ? <p className="status-line" role="status">{message}</p> : null}<div className="workout-progress"><span style={{ width: `${Math.min(((currentExerciseIndex + 1) / Math.max(totalExercises, 1)) * 100, 100)}%` }} /></div><section className="exercise-log-card">{demonstration ?
+  if (!started) return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">MODO ENTRENAMIENTO</p><h1>Entrenar</h1><p className="screen-subtitle">Tu sesión queda guardada localmente mientras entrenás.</p></div><span className="offline-badge"><Icon name="bolt" size={14} /> Offline ready</span></section>{message ? <p className="status-line" role="status">{message}</p> : null}<section className="empty-workout-card has-photo"><div className="empty-workout-photo"><img src={routineImages.legs.hero} alt="" width={1200} height={800} decoding="async" /></div><p className="eyebrow">LISTO PARA EMPEZAR</p><h2>Tu próxima sesión está acá.</h2><p>Iniciá una rutina y registrá cada serie sin depender de la conexión.</p><button className="primary-button" type="button" disabled={busy !== null} onClick={onStart}>Comenzar Piernas <Icon name="arrow" size={17} /></button></section><section className="training-principles"><span><Icon name="bolt" size={16} /><b>Offline first</b><small>Guardado inmediato</small></span><span><Icon name="clock" size={16} /><b>Descanso</b><small>Controlá tu ritmo</small></span><span><Icon name="check" size={16} /><b>Progreso</b><small>Serie por serie</small></span></section></div>;
+  return <div className="screen-stack workout-screen"><section className="active-workout-header"><div><span className="live-label"><span className="live-dot" /> SESIÓN ACTIVA</span><h1>{workoutName.split(" · ")[0]} <span>{workoutName.includes(" · ") ? `· ${workoutName.split(" · ").slice(1).join(" · ")}` : ""}</span></h1><p className="screen-subtitle">{actual ? "Sesión de tu cuenta" : "Sesión de este dispositivo"} <span className="bullet">•</span> {completedSets} {completedSets === 1 ? "serie" : "series"}</p></div><WorkoutStopwatch /></section>{message ? <p className="status-line" role="status">{message}</p> : null}{exercises.length > 0 && <nav className="workout-exercise-nav" aria-label="Cambiar de ejercicio">
+    <button className="ghost-button" type="button" disabled={currentExerciseIndex === 0 || setPending || busy !== null} onClick={() => navigate(currentExerciseIndex - 1)}>Anterior</button>
+    <select aria-label="Ejercicio actual" value={currentExerciseIndex} disabled={setPending || busy !== null} onChange={(event) => navigate(Number(event.currentTarget.value))}>
+      {exercises.map((exercise, index) => <option key={exercise.id} value={index}>{index + 1}/{totalExercises} · {exercise.name}</option>)}
+    </select>
+    <button className="ghost-button" type="button" disabled={nextExercise === null || setPending || busy !== null} onClick={() => navigate(currentExerciseIndex + 1)}>Siguiente</button>
+  </nav>}
+    <div className="workout-session-tools" aria-label="Editar esta sesión">
+      <button className="secondary-button" type="button" disabled={setPending || busy !== null} onClick={() => setPickerMode("add")}>Agregar ejercicio</button>
+      {currentExercise.id && <button className="secondary-button" type="button" disabled={setPending || busy !== null} onClick={() => setPickerMode("replace")}>Reemplazar ejercicio</button>}
+    </div>
+    {pickerMode && <WorkoutExercisePicker mode={pickerMode} current={currentExercise} options={catalog} plannedIds={new Set(exercises.map(({ id }) => id))}
+      recorded={exerciseSets.length} busy={busy !== null} onClose={() => setPickerMode(null)} onPick={async (exercise) => {
+        const saved = await onEditPlan(pickerMode, exercise);
+        if (saved) { skipRest(); setPickerMode(null); window.scrollTo({ top: 0 }); }
+        return saved;
+      }} />}
+    {recapOpen && <WorkoutRecap rows={recapRows} busy={busy !== null} onBack={() => setRecapOpen(false)}
+      onSelect={(id) => {
+        const index = exercises.findIndex((exercise) => exercise.id === id);
+        if (index < 0) return;
+        setRecapOpen(false);
+        navigate(index);
+      }}
+      onConfirm={() => { void onFinish().then((saved) => { if (!saved) setRecapOpen(false); }); }} />}
+    <section className="exercise-log-card">{demonstration ?
     <ExerciseRepetition key={`video-${currentExercise.id}`} demonstration={demonstration} videoRef={workoutVideoRef} compact /> :
-    <div className={`exercise-visual exercise-visual-${currentExercise.color}`}><div className="exercise-visual-orbit" aria-hidden="true" /><span className="exercise-visual-kicker">EJERCICIO {String(currentExerciseIndex + 1).padStart(2, "0")} / {String(totalExercises).padStart(2, "0")}</span><Icon name="train" size={36} /><span className="exercise-visual-muscle">{currentExercise.muscle}</span></div>}<div className="exercise-log-heading"><div><span className="exercise-index">{String(currentExerciseIndex + 1).padStart(2, "0")}</span><div><h2>{currentExercise.name}</h2><p>{actual ? "Catálogo oficial" : currentExercise.muscle}</p>{role && <span className={`role-chip is-${role.role}`}>{describeRole(role)}</span>}</div></div><span className="exercise-status">{exerciseSets.length} {exerciseSets.length === 1 ? "serie" : "series"}</span></div>{exerciseSets.length === 0 && swapOptions.length > 0 && <button type="button" className="swap-button" onClick={() => setSwapOpen(true)}><Icon name="routines" size={15} /> Cambiar por uno similar</button>}{swapOpen && role && <SwapSheet current={currentExercise} role={role} options={swapOptions} onClose={() => setSwapOpen(false)} onPick={(exercise) => { setSwapOpen(false); onSwap(exercise); }} />}{exerciseDetails && <WorkoutTechnique key={`technique-${exerciseDetails.id}`} education={exerciseDetails.education} onOpen={() => {
+    <div className={`exercise-visual exercise-visual-${currentExercise.color}`}><div className="exercise-visual-orbit" aria-hidden="true" /><span className="exercise-visual-kicker">EJERCICIO {String(currentExerciseIndex + 1).padStart(2, "0")} / {String(totalExercises).padStart(2, "0")}</span><Icon name="train" size={36} /><span className="exercise-visual-muscle">{currentExercise.muscle}</span></div>}<div className="exercise-log-heading"><div><span className="exercise-index">{String(currentExerciseIndex + 1).padStart(2, "0")}</span><div><h2>{currentExercise.name}</h2><p>{actual ? "Catálogo oficial" : currentExercise.muscle}</p>{role && <span className={`role-chip is-${role.role}`}>{describeRole(role)}</span>}</div></div><span className="exercise-status">{exerciseSets.length} {exerciseSets.length === 1 ? "serie" : "series"}</span></div>{exerciseDetails && <WorkoutTechnique key={`technique-${exerciseDetails.id}`} education={exerciseDetails.education} onOpen={() => {
       const video = workoutVideoRef.current;
       resumeWorkoutVideo.current = video !== null && !video.paused;
       video?.pause();
@@ -885,7 +1078,7 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       if (resumeWorkoutVideo.current) void workoutVideoRef.current?.play().catch(() => undefined);
       resumeWorkoutVideo.current = false;
     }} />}
-    <SetLogger key={`log-${currentExercise.id}`} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} gym={gym} suggestion={suggestion} oneRepMax={oneRepMax} sets={exerciseSets} disabled={!currentExercise.id} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, effort: restEffort, onAdjust: adjustRest, onSkip: skipRest, alerts, onEnableAlerts: () => void enableAlerts() }} restByEffort={restTable} onComplete={async (loadKg, repetitions, effort) => {
+    <SetLogger key={`log-${currentExercise.id}`} exerciseId={currentExercise.id} target={currentExercise.id ? target : { ...target, sets: 0 }} kind={kind} gym={gym} suggestion={suggestion} oneRepMax={oneRepMax} sets={exerciseSets} disabled={!currentExercise.id || busy !== null} rest={{ running: restRunning, seconds: restSeconds, total: restTotal, effort: restEffort, onAdjust: adjustRest, onSkip: skipRest, alerts, onEnableAlerts: () => void enableAlerts() }} restByEffort={restTable} onComplete={async (loadKg, repetitions, effort) => {
       setSetPending(true);
       try {
         primeRestSound();
@@ -895,14 +1088,18 @@ function TrainView({ started, activeSession, workoutName, currentExercise, exerc
       } finally {
         setSetPending(false);
       }
-    }} onRemove={onRemoveSet} next={currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? { name: nextExercise.name, onGo: () => { skipRest(); onNextExercise(); window.scrollTo({ top: 0, behavior: "smooth" }); } } : undefined} />
+    }} onRemove={async (setId) => {
+      setSetPending(true);
+      try { return await onRemoveSet(setId); }
+      finally { setSetPending(false); }
+    }} onEdit={async (setId, weight, repetitions) => {
+      setSetPending(true);
+      try { return await onEditSet(setId, weight, repetitions); }
+      finally { setSetPending(false); }
+    }} next={currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? { name: nextExercise.name, onGo: () => navigate(currentExerciseIndex + 1) } : undefined} />
     {!restRunning && <WorkoutRest prefs={restPrefs} accessory={accessory} alerts={alerts} onChange={changeRestPrefs} onStart={(effort) => { primeRestSound(); startRest(restSecondsFor(effort, restPrefs, accessory), effort); }} onEnableAlerts={() => void enableAlerts()} />}
-    <button className="secondary-button finish-button" type="button" disabled={setPending} onClick={onFinish}>Finalizar sesión</button>
-    {onDiscard && <button className={`text-button discard-button ${confirmDiscard ? "is-confirming" : ""}`} type="button" disabled={setPending} onClick={() => { if (confirmDiscard) onDiscard(); else setConfirmDiscard(true); }} onBlur={() => setConfirmDiscard(false)}>{confirmDiscard ? "¿Seguro? Tocá de nuevo para descartar sin guardar" : "Descartar sesión"}</button>}</section>{currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? <button className="next-exercise-card" type="button" disabled={setPending} onClick={() => {
-      skipRest();
-      onNextExercise();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }}><span className="card-kicker">SIGUIENTE EJERCICIO</span><div><h2>{nextExercise.name}</h2><p>{nextExercise.muscle} · avanzar cuando termines tus series</p></div><Icon name="chevron" size={18} /></button> : <section className="next-exercise-card is-complete"><span className="card-kicker">PLAN COMPLETO</span><div><h2>Último ejercicio de la sesión</h2><p>Revisá tus series y finalizá cuando estés listo.</p></div><Icon name="check" size={18} /></section>}</div>;
+    <button className="secondary-button finish-button" type="button" disabled={setPending || busy !== null} onClick={() => setRecapOpen(true)}>Revisar y finalizar</button>
+    {onDiscard && <button className={`text-button discard-button ${confirmDiscard ? "is-confirming" : ""}`} type="button" disabled={setPending || busy !== null} onClick={() => { if (confirmDiscard) onDiscard(); else setConfirmDiscard(true); }} onBlur={() => setConfirmDiscard(false)}>{confirmDiscard ? "¿Seguro? Tocá de nuevo para descartar sin guardar" : "Descartar sesión"}</button>}</section>{currentExerciseIndex < totalExercises - 1 && nextExercise !== null ? <button className="next-exercise-card" type="button" disabled={setPending || busy !== null} onClick={() => navigate(currentExerciseIndex + 1)}><span className="card-kicker">SIGUIENTE EJERCICIO</span><div><h2>{nextExercise.name}</h2><p>Podés pasar ahora y volver después.</p></div><Icon name="chevron" size={18} /></button> : <section className="next-exercise-card is-complete"><span className="card-kicker">FIN DE LA LISTA</span><div><h2>Último ejercicio de la sesión</h2><p>Podés volver a cualquier ejercicio antes de finalizar.</p></div></section>}</div>;
 }
 
 function formatWorkoutTime(seconds: number): string {
@@ -957,34 +1154,6 @@ function WorkoutRest({ prefs, accessory, alerts, onChange, onStart, onEnableAler
   </section>;
 }
 
-/** Elegir un reemplazo del mismo patrón: lista corta con foto, tipo y por qué sirve. */
-function SwapSheet({ current, role, options, onClose, onPick }: { current: WorkoutExercise; role: RoleInfo; options: WorkoutExercise[]; onClose: () => void; onPick: (exercise: WorkoutExercise) => void }): ReactElement {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  const why = role.role === "accessory"
-    ? "Primero los que trabajan el mismo músculo; después, variantes del patrón al que complementa."
-    : `Todos son de ${describeRole(role).split(" · ")[1]!.toLocaleLowerCase("es")}: mueven las articulaciones de forma parecida y trabajan los mismos músculos.`;
-  return <dialog ref={dialogRef} className="swap-sheet" aria-labelledby="swap-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="swap-sheet-body">
-      <div className="stopwatch-heading"><h2 id="swap-title">Cambiar {current.name}</h2><button className="close-button" type="button" aria-label="Cerrar" onClick={onClose}>×</button></div>
-      <p className="swap-why">{why} Se mantienen las series y el rango de repeticiones de tu plan.</p>
-      <ul className="swap-list">{options.map((exercise) => {
-        const photo = exercisePhotoFor(demonstrationFor(exercise));
-        const info = roleFor(exercise);
-        return <li key={exercise.id}><button type="button" onClick={() => onPick(exercise)}>
-          {photo ? <img className="exercise-avatar exercise-photo" src={photo} alt="" width={240} height={240} loading="lazy" decoding="async" /> : <span className={`exercise-avatar avatar-${exercise.color}`}><Icon name="train" size={18} /></span>}
-          <span className="swap-copy"><strong>{exercise.name}</strong>{info && <span className={`role-chip is-${info.role}`}>{describeRole(info)}</span>}</span>
-          <Icon name="chevron" size={16} />
-        </button></li>;
-      })}</ul>
-    </div>
-  </dialog>;
-}
-
 function WorkoutStopwatch(): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -1025,12 +1194,12 @@ function WorkoutStopwatch(): ReactElement {
   </>;
 }
 
-function RoutineDetail({ routine, targetDefaults, catalogExercises, onClose, onStart, onEdit }: { routine: RoutineSummary; targetDefaults: (exerciseId: string) => RepTarget; catalogExercises: ApiExercise[]; onClose: () => void; onStart: () => void; onEdit: (() => void) | undefined }): ReactElement {
+function RoutineDetail({ routine, targetDefaults, catalogExercises, activeWorkoutName, starting, onClose, onStart, onEdit }: { activeWorkoutName: string | null; starting: boolean; routine: RoutineSummary; targetDefaults: (exerciseId: string) => RepTarget; catalogExercises: ApiExercise[]; onClose: () => void; onStart: () => void; onEdit: (() => void) | undefined }): ReactElement {
   const heroImage = routineImageFor(routine);
   const activeExercises = routine.api?.exercises.filter((item) => item.status === "active").sort((a, b) => a.position - b.position) ?? [];
   const planned = routine.demoPlan ? buildWorkoutExercises(routine, null, targetDefaults) : [];
   const names = routine.demoPlan ? planned.map((exercise) => exercise.name) : activeExercises.length > 0 ? activeExercises.map((item) => catalogExercises.find((exercise) => exercise.id === item.exerciseId)?.name ?? "Ejercicio oficial") : ["Sentadilla con barra", "Prensa inclinada", "Peso muerto rumano", "Extensión de piernas"];
-  return <div className="drawer-layer" role="presentation" onClick={onClose}><section className={`routine-detail routine-detail-${routine.accent}`} role="dialog" aria-modal="true" aria-labelledby="routine-detail-title" onClick={(event) => event.stopPropagation()}><div className={`routine-detail-hero ${heroImage ? "has-photo" : ""}`}>{heroImage ? <img className="routine-detail-photo" src={heroImage.hero} alt="" width={1200} height={800} decoding="async" /> : null}<button className="close-button routine-detail-close" type="button" onClick={onClose} aria-label="Cerrar detalle">×</button>{heroImage ? <span className="routine-detail-chip">{routine.muscleGroup}</span> : <div className="routine-detail-art"><Icon name="train" size={39} /><span>{routine.muscleGroup}</span></div>}<span className="card-kicker">{routine.note.toUpperCase()}</span><h2 id="routine-detail-title">{routine.name}</h2><p>{routine.detail}</p></div><div className="routine-detail-body"><div className="routine-detail-stats"><span><strong>{names.length}</strong><small>ejercicios</small></span>{!routine.demoPlan && <span><strong>52</strong><small>minutos</small></span>}<span><strong>{routine.progress || "—"}</strong><small>{routine.progress ? "% completado" : "progreso"}</small></span></div><div className="section-heading compact"><div><p className="eyebrow">ESTRUCTURA</p><h3>Tu sesión</h3></div><span className="detail-session-note">{routine.progress > 0 ? "En progreso" : "Lista"}</span></div><div className="routine-exercise-list">{(routine.demoPlan ? names : names.slice(0, 6)).map((name, index) => <div className="routine-exercise-row" key={`${name}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{name}</strong><small>{routine.demoPlan ? planLine(planned[index], targetDefaults) : index === 0 ? "Principal · 4 series" : "Accesorio · 3 series"}</small></div><Icon name="chevron" size={16} /></div>)}</div><div className="routine-detail-actions"><button className="primary-button full-button" type="button" onClick={onStart}>Comenzar sesión <Icon name="arrow" size={17} /></button>{onEdit ? <button className="secondary-button full-button" type="button" onClick={onEdit}>Editar estructura</button> : null}</div>{routine.demoPlan?.description && <p>{routine.demoPlan.description}</p>}<p className="security-note">{routine.demoPlan ? "Plan de prueba guardado en este dispositivo." : "La estructura de la rutina se modifica online. El registro de cada serie se guarda localmente durante el entrenamiento."}</p></div></section></div>;
+  return <div className="drawer-layer" role="presentation" onClick={onClose}><section className={`routine-detail routine-detail-${routine.accent}`} role="dialog" aria-modal="true" aria-labelledby="routine-detail-title" onClick={(event) => event.stopPropagation()}><div className={`routine-detail-hero ${heroImage ? "has-photo" : ""}`}>{heroImage ? <img className="routine-detail-photo" src={heroImage.hero} alt="" width={1200} height={800} decoding="async" /> : null}<button className="close-button routine-detail-close" type="button" onClick={onClose} aria-label="Cerrar detalle">×</button>{heroImage ? <span className="routine-detail-chip">{routine.muscleGroup}</span> : <div className="routine-detail-art"><Icon name="train" size={39} /><span>{routine.muscleGroup}</span></div>}<span className="card-kicker">{routine.note.toUpperCase()}</span><h2 id="routine-detail-title">{routine.name}</h2><p>{routine.detail}</p></div><div className="routine-detail-body"><div className="routine-detail-stats"><span><strong>{names.length}</strong><small>ejercicios</small></span>{!routine.demoPlan && <span><strong>52</strong><small>minutos</small></span>}<span><strong>{routine.progress || "—"}</strong><small>{routine.progress ? "% completado" : "progreso"}</small></span></div><div className="section-heading compact"><div><p className="eyebrow">ESTRUCTURA</p><h3>Tu sesión</h3></div><span className="detail-session-note">{routine.progress > 0 ? "En progreso" : "Lista"}</span></div><div className="routine-exercise-list">{(routine.demoPlan ? names : names.slice(0, 6)).map((name, index) => <div className="routine-exercise-row" key={`${name}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{name}</strong><small>{routine.demoPlan ? planLine(planned[index], targetDefaults) : index === 0 ? "Principal · 4 series" : "Accesorio · 3 series"}</small></div><Icon name="chevron" size={16} /></div>)}</div><div className="routine-detail-actions">{activeWorkoutName !== null && <p>Ya estás entrenando: {activeWorkoutName}.</p>}<button className="primary-button full-button" type="button" disabled={starting} onClick={onStart}>{activeWorkoutName !== null ? "Retomar entrenamiento" : starting ? "Iniciando…" : "Comenzar sesión"} <Icon name="arrow" size={17} /></button>{onEdit ? <button className="secondary-button full-button" type="button" onClick={onEdit}>Editar estructura</button> : null}</div>{routine.demoPlan?.description && <p>{routine.demoPlan.description}</p>}<p className="security-note">{routine.demoPlan ? "Plan de prueba guardado en este dispositivo." : "La estructura de la rutina se modifica online. El registro de cada serie se guarda localmente durante el entrenamiento."}</p></div></section></div>;
 }
 
 function ExercisesView({ query, onQueryChange, exercises, loading, message, source }: { query: string; onQueryChange: (value: string) => void; exercises: ExerciseCard[]; loading: boolean; message: string | null; source: "demo" | "api" }): ReactElement { const [selected, setSelected] = useState<ExerciseCard | null>(null); const [group, setGroup] = useState<MuscleGroup | "Todos">("Todos"); const shown = group === "Todos" ? exercises : exercises.filter((exercise) => muscleGroupFor(exercise) === group); return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">BIBLIOTECA OFICIAL</p><h1>Ejercicios</h1><p className="screen-subtitle">Técnica, objetivos y errores frecuentes en una sola ficha.</p></div><button className="round-action" type="button" aria-label="Agregar ejercicio"><Icon name="plus" size={20} /></button></section><div className="catalog-meta"><span className={source === "api" ? "live-label" : "demo-label"}>{source === "api" ? "Catálogo online" : "Datos demo"}</span>{loading ? <span className="muted">Actualizando…</span> : null}</div>{message ? <p className="form-error" role="alert">{message}</p> : null}<label className="search-field"><Icon name="search" size={18} /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Buscar ejercicio o músculo" /></label><div className="filter-row" role="group" aria-label="Filtrar por grupo muscular">{(["Todos", ...muscleGroups] as const).map((item) => <button key={item} className={`filter-chip ${group === item ? "is-selected" : ""}`} type="button" aria-pressed={group === item} onClick={() => setGroup(item)}>{item}</button>)}</div><div className="exercise-library-list">{shown.map((exercise) => <button className="library-exercise" type="button" key={exercise.id} onClick={() => setSelected(exercise)}>{exercisePhotoFor(demonstrationFor(exercise)) ? <img className="exercise-avatar exercise-photo" src={exercisePhotoFor(demonstrationFor(exercise))} alt="" width={240} height={240} loading="lazy" decoding="async" /> : <span className={`exercise-avatar avatar-${exercise.color}`}><Icon name="train" size={20} /></span>}<span className="library-exercise-copy"><strong>{exercise.name}</strong><small>{exercise.muscle}</small>{(() => { const role = roleFor(exercise); return role && <span className={`role-chip is-${role.role}`}>{describeRole(role)}</span>; })()}</span><span className="exercise-rank">{exercise.rank}<Icon name="chevron" size={15} /></span></button>)}</div>{shown.length === 0 ? <p className="empty-search">No encontramos ejercicios con ese filtro. Probá con otro grupo o borrá la búsqueda.</p> : null}{selected ? <ExerciseDetails exercise={selected} onClose={() => setSelected(null)} /> : null}</div>; }
@@ -1173,7 +1342,7 @@ function EffectiveSetsCard({ counts }: { counts: ReturnType<typeof effectiveSets
   </section>;
 }
 
-function ProgressView({ sessions, exerciseNames }: { sessions: WorkoutSession[] | null; exerciseNames: Record<string, string> }): ReactElement {
+function ProgressView({ sessions, exerciseNames }: { sessions: (WorkoutSession & { planName?: string })[] | null; exerciseNames: Record<string, string> }): ReactElement {
   const demo = sessions === null;
   const finished = sessions?.filter((session) => session.status === "finished_local" || session.status === "finished_confirmed") ?? [];
   const recent = finished.filter((session) => session.finishedAt !== null && Date.now() - Date.parse(session.finishedAt) <= 30 * 24 * 60 * 60 * 1000);
@@ -1183,7 +1352,14 @@ function ProgressView({ sessions, exerciseNames }: { sessions: WorkoutSession[] 
   const maxWeeklyVolume = Math.max(...weeklyVolumes, 1);
   const formatKg = (value: number) => new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value);
   const weekCounts = effectiveSetsThisWeek(finished, (exerciseId) => muscleGroupFor({ id: exerciseId, name: exerciseNames[exerciseId] ?? "" }));
-  return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">DATOS DE ENTRENAMIENTO</p><h1>Tu progreso</h1><p className="screen-subtitle">La constancia se ve cuando la medís.</p></div><div className={demo ? "demo-label" : "live-label"}>{demo ? "Datos demo" : "Calculado local"}</div></section><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions)} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />}</div>;
+  return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">DATOS DE ENTRENAMIENTO</p><h1>Tu progreso</h1><p className="screen-subtitle">La constancia se ve cuando la medís.</p></div><div className={demo ? "demo-label" : "live-label"}>{demo ? "Datos demo" : "Calculado local"}</div></section><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions)} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <><ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />
+    {finished.length > 0 && <section aria-label="Entrenamientos guardados">
+      <div className="section-heading compact"><h2>Entrenamientos guardados</h2></div>
+      {[...finished].sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")).slice(0, 5).map((entry) => <div className="quick-start-row" key={entry.id}>
+        <div><strong>{entry.planName ?? "Entrenamiento"}</strong><small>{relativeDay(entry.finishedAt ?? entry.createdAt)} · {entry.sets.length} {entry.sets.length === 1 ? "serie" : "series"}</small></div>
+        <small>{entry.ownerId === "device" ? "En este dispositivo" : entry.status === "finished_confirmed" ? "Sincronizado" : "Guardado localmente"}</small>
+      </div>)}
+    </section>}</>}</div>;
 }
 
 function LevelCard({ progression, demo }: { progression: Progression; demo: boolean }): ReactElement {
@@ -1219,6 +1395,12 @@ function getClientInstanceId(ownerId: string): string { const key = `forma.clien
 /** Series y rango de un ejercicio de la sesión; lo que falte sale del objetivo del perfil. */
 function targetOf(exercise: WorkoutExercise, base: RepTarget): RepTarget {
   return sanitizeTarget({ sets: exercise.targetSets ?? base.sets, repMin: exercise.repMin ?? base.repMin, repMax: exercise.repMax ?? base.repMax }, base);
+}
+function sessionTargetOf(exercise: WorkoutExercise, base: RepTarget): RepTarget {
+  const target = targetOf(exercise, base);
+  // Al reunir dos ejercicios de una misma sesión, se conserva el total, no el límite del editor de rutinas.
+  return exercise.targetSets !== undefined && Number.isSafeInteger(exercise.targetSets) && exercise.targetSets > 10
+    ? { ...target, sets: exercise.targetSets } : target;
 }
 function planLine(exercise: WorkoutExercise | undefined, defaults: (exerciseId: string) => RepTarget): string {
   if (exercise === undefined) return "";

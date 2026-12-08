@@ -1,0 +1,17 @@
+.adaptive-workout { width: min(calc(100% - 1.25rem), 34rem); max-height: 90dvh; overflow: auto; overscroll-behavior: contain; padding: 1rem; color: #f7f4ff; background: #171321; border: 1px solid #514466; border-radius: 1rem; }
+.adaptive-workout::backdrop { background: rgb(7 5 11 / .76); }
+.adaptive-workout header, .adaptive-workout footer { display: flex; align-items: center; gap: .65rem; justify-content: space-between; }
+.adaptive-workout h2, .adaptive-workout header p { margin: .15rem 0; }
+.adaptive-workout p { line-height: 1.4; }
+.adaptive-workout-controls { display: grid; gap: .65rem; }
+.adaptive-workout-controls label { display: grid; gap: .3rem; }
+.adaptive-workout-controls select { width: 100%; font: inherit; color: inherit; background: #211a30; border: 1px solid #69557d; border-radius: .65rem; min-height: 44px; padding-inline: .55rem; }
+.adaptive-workout-list { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.adaptive-workout-list li { display: grid; gap: .28rem; padding: .7rem; background: #211a30; border-radius: .65rem; }
+.adaptive-workout-list li span, .adaptive-workout-list li small, .adaptive-workout-omitted li { color: #dfd3ee; }
+.adaptive-workout-list details summary { color: #d5bdff; cursor: pointer; font-size: .9rem; padding: .4rem 0; }
+.adaptive-workout-list details p { font-size: .88rem; margin: .2rem 0; }
+.adaptive-workout-omitted ul { padding-inline-start: 1.3rem; }
+.adaptive-workout footer { position: sticky; bottom: -1rem; background: #171321; padding: .55rem 0 .75rem; }
+.adaptive-workout footer button { min-height: 44px; }
+.adaptive-home-button { margin-top: .6rem; }

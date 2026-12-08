@@ -17,7 +17,7 @@ export type WorkoutPlanSnapshot = {
   sessionId: SessionId;
   name: string;
   exerciseIndex?: number;
-  exercises: { id: string; name: string; muscle: string; color: string; targetSets?: number; repMin?: number; repMax?: number }[];
+  exercises: { id: string; name: string; muscle: string; color: string; targetSets?: number; progressionSets?: number; repMin?: number; repMax?: number }[];
 };
 
 export type SyncMetadata = {

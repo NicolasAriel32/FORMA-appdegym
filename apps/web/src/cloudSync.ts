@@ -266,7 +266,10 @@ async function syncDoc(store: CloudStore, storage: KeyValueStorage, key: DocKey,
     // Si la fila desapareció de la nube (por ejemplo, se borró a mano), cuenta como cambio y se vuelve a subir.
     const cloudChanged = cloud === null ? synced !== undefined : cloud.revision !== synced?.revision;
     let target: unknown;
-    if (!localChanged && !cloudChanged) {
+    if (local.hash === null && cloud !== null) {
+      // Falta o se rompió en el teléfono (por ejemplo, el navegador borró una parte): se recupera de la nube.
+      target = cloud.value;
+    } else if (!localChanged && !cloudChanged) {
       return { pushed, pulled: false, state: synced };
     } else if (cloud === null) {
       if (local.hash === null) return { pushed, pulled: false, state: undefined }; // No hay nada en ningún lado.

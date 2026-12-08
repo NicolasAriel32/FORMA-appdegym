@@ -227,6 +227,19 @@ test("los datos rotos del teléfono no se suben ni se pisan", async () => {
   assert.equal(phone.getItem("forma.gym.v1"), "{roto");
 });
 
+test("si un dato se borra o se rompe en el teléfono, se recupera de la nube", async () => {
+  const cloud = memoryCloud();
+  const gym = JSON.stringify({ dumbbellsKg: [5, 10], platesKg: [5], machinePlateKg: 3.5 });
+  const phone = storageWith({ "forma.gym.v1": gym, "forma.profile.v1": JSON.stringify({ skipped: true }) });
+  await sync(phone, cloud.store);
+  phone.setItem("forma.gym.v1", "{roto");
+  phone.removeItem("forma.profile.v1");
+  const outcome = await sync(phone, cloud.store);
+  assert.deepEqual(JSON.parse(phone.getItem("forma.gym.v1")!), JSON.parse(gym));
+  assert.deepEqual(JSON.parse(phone.getItem("forma.profile.v1")!), { skipped: true });
+  assert.ok(outcome.status === "ok" && outcome.pulledDocs.includes("gym") && outcome.pushedDocs.length === 0, "no sube nada roto");
+});
+
 test("el cliente de Supabase: sube con upsert por sesión y traduce los errores", async () => {
   const calls: Array<{ op: string; args: unknown[] }> = [];
   const builder = (result: { data: unknown; error: unknown }) => {

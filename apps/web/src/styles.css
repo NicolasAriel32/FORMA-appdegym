@@ -622,6 +622,16 @@ h1, h2, h3 { text-wrap: balance; }
 .backup-card { display: grid; gap: 10px; margin-top: 18px; padding: 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; background: rgba(255,255,255,.03); }
 .backup-card h3 { margin: 0; font-size: .95rem; }
 .backup-card .security-note { margin: 0; text-align: left; }
+.cloud-card { display: grid; gap: 10px; margin-top: 4px; padding: 14px; border: 1px solid rgba(121, 209, 174, .22); border-radius: 16px; background: rgba(121, 209, 174, .05); text-align: left; }
+.cloud-card.is-warn { border-color: rgba(239, 182, 120, .28); background: rgba(239, 182, 120, .06); }
+.cloud-card.is-busy { border-color: rgba(151, 133, 253, .28); background: rgba(151, 133, 253, .06); }
+.cloud-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .95rem; }
+.cloud-card .security-note { margin: 0; text-align: left; }
+.cloud-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #79d1ae; box-shadow: 0 0 0 4px rgba(121, 209, 174, .15); }
+.cloud-card.is-warn .cloud-dot { background: #efb678; box-shadow: 0 0 0 4px rgba(239, 182, 120, .15); }
+.cloud-card.is-busy .cloud-dot { background: #9785fd; box-shadow: 0 0 0 4px rgba(151, 133, 253, .15); animation: cloud-pulse 1.2s ease-in-out infinite; }
+@keyframes cloud-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cloud-card.is-busy .cloud-dot { animation: none; } }
 .backup-last { margin: 0; color: #c8ef72; font-size: .72rem; font-weight: 800; }
 .backup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .backup-actions button { min-height: 46px; margin: 0; }

@@ -5,7 +5,8 @@ export const lastBackupKey = "forma.last-backup.v1";
 const historyKey = "forma.history.v1";
 const plansKey = "forma.demo-plans.v1";
 /** Datos propios de este teléfono (identificador, sesión a medias): no se copian a otro. */
-const deviceOnly = (key: string) => key.startsWith("forma.client-instance.") || key === lastBackupKey || key === "forma.active-session.v1";
+/** El vínculo con la cuenta en la nube también es propio del teléfono. */
+const deviceOnly = (key: string) => key.startsWith("forma.client-instance.") || key === lastBackupKey || key === "forma.active-session.v1" || key === "forma.cloud-meta.v1";
 
 export type BackupFile = { app: "FORMA"; version: 1; exportedAt: string; data: Record<string, string> };
 export type RestoreSummary = { sessions: number; plans: number; keys: number };

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import "./nutrition.css";
+import { nutritionStorageKey } from "./platform/nutrition-storage.js";
 import { BodyProfileError, estimateMacroTargets, type ActivityLevel, type BodyGoal, type BodyProfile, type BiologicalSex } from "../../../packages/domain/src/nutrition-targets.js";
 
 type Goals = { calories: number; protein: number; carbs: number; fats: number };
@@ -62,7 +63,7 @@ function numberFrom(form: FormData, key: string): number {
 }
 
 export function NutritionView({ ownerId, onBack }: { ownerId: string | null; onBack: () => void }): ReactElement {
-  const storageKey = "forma.nutrition.v1." + (ownerId ?? "demo");
+  const storageKey = nutritionStorageKey(ownerId);
   const [data, setData] = useState<NutritionData>(() => readNutritionData(storageKey));
   const [editor, setEditor] = useState<"food" | "goals" | "calculator" | null>(null);
   const [message, setMessage] = useState<string | null>(null);

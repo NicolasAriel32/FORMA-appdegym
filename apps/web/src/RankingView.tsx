@@ -5,6 +5,7 @@ import "./ranking.css";
 import "./set-logger.css";
 import { exercisePhotoFor } from "./ExerciseRepetition.js";
 import { Icon } from "./Icon.js";
+import { readNutritionWeight } from "./platform/nutrition-storage.js";
 import {
   estimate1rm,
   fetchLeaderboard,
@@ -29,6 +30,7 @@ import {
 type Props = {
   loadClient: (() => Promise<SupabaseClient>) | null;
   signedIn: boolean;
+  nutritionOwnerId: string | null;
   athlete: Athlete | null;
   online: boolean;
   refreshKey: number;
@@ -47,23 +49,9 @@ function formatRatio(value: number): string {
   return value.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** El peso que cargaste en Nutrición, para no pedirlo dos veces. */
-function nutritionWeight(): number | null {
-  try {
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (key === null || !key.startsWith("forma.nutrition.v1.")) continue;
-      const value = JSON.parse(localStorage.getItem(key) ?? "null") as { profile?: { weightKg?: unknown } } | null;
-      const weight = value?.profile?.weightKg;
-      if (typeof weight === "number" && weight >= MIN_BODY_WEIGHT_KG && weight <= MAX_BODY_WEIGHT_KG) return weight;
-    }
-  } catch { /* sin almacenamiento */ }
-  return null;
-}
-
 const sexLabel: Record<AthleteSex, string> = { M: "Hombres", F: "Mujeres" };
 
-export function RankingView({ loadClient, signedIn, athlete, online, refreshKey, onCreateAccount, onSignIn, onJoin, onPublish, onSaveBodyWeight }: Props): ReactElement {
+export function RankingView({ loadClient, signedIn, nutritionOwnerId, athlete, online, refreshKey, onCreateAccount, onSignIn, onJoin, onPublish, onSaveBodyWeight }: Props): ReactElement {
   const [lift, setLift] = useState<LiftCode>("bench");
   const [sex, setSex] = useState<AthleteSex>(athlete?.sex ?? "M");
   const [mode, setMode] = useState<Mode>("absolute");
@@ -158,7 +146,7 @@ export function RankingView({ loadClient, signedIn, athlete, online, refreshKey,
         <button type="button" className="primary-button full-button" onClick={onCreateAccount} disabled={loadClient === null}>Crear cuenta</button>
         <button type="button" className="sl-text-button" onClick={onSignIn} disabled={loadClient === null}>Ya tengo cuenta</button>
       </> : !participating ? <JoinForm athlete={athlete} onJoin={onJoin} />
-      : mode === "relative" ? <BodyWeightPanel athlete={athlete} me={relativeMe} liftName={current.name} missing={relativeMissing} online={online} onSave={async (kg) => { await onSaveBodyWeight(kg); setReload((value) => value + 1); }} />
+      : mode === "relative" ? <BodyWeightPanel key={nutritionOwnerId ?? ""} nutritionOwnerId={nutritionOwnerId} athlete={athlete} me={relativeMe} liftName={current.name} missing={relativeMissing} online={online} onSave={async (kg) => { await onSaveBodyWeight(kg); setReload((value) => value + 1); }} />
       : <>
         <h2>{me ? `Estás en el puesto ${me.position}` : "Sumá tu marca"}</h2>
         <p>{me ? `Tu mejor ${current.name.toLocaleLowerCase("es")}: ${formatKg(me.loadKg)} kg × ${me.repetitions}.` : "Cuando termines un entrenamiento, tu mejor serie de cada básico se envía sola. También podés cargarla a mano."}</p>
@@ -317,10 +305,10 @@ function RelativeBoard({ title, rows, missing, error, online, onRetry }: { title
 }
 
 /** Cargar o cambiar el peso corporal. El peso no se publica: solo el cociente. */
-function BodyWeightPanel({ athlete, me, liftName, missing, online, onSave }: { athlete: Athlete | null; me: RelativeRow | undefined; liftName: string; missing: boolean; online: boolean; onSave: (kg: number | null) => Promise<void> }): ReactElement {
+function BodyWeightPanel({ nutritionOwnerId, athlete, me, liftName, missing, online, onSave }: { nutritionOwnerId: string | null; athlete: Athlete | null; me: RelativeRow | undefined; liftName: string; missing: boolean; online: boolean; onSave: (kg: number | null) => Promise<void> }): ReactElement {
   const saved = athlete?.bodyWeightKg ?? null;
   const [editing, setEditing] = useState(saved === null);
-  const [value, setValue] = useState(() => { const start = saved ?? nutritionWeight(); return start === null ? "" : String(start).replace(".", ","); });
+  const [value, setValue] = useState(() => { const start = saved ?? readNutritionWeight(nutritionOwnerId); return start === null ? "" : String(start).replace(".", ","); });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (missing || athlete?.bodyWeightKg === undefined) return <><h2>Fuerza relativa</h2><p>Muy pronto vas a poder cargar tu peso corporal para entrar en esta tabla.</p></>;

@@ -2,6 +2,7 @@
 // También guarda en el teléfono las sesiones terminadas sin cuenta, para que Inicio y
 // Progreso muestren datos reales en lugar de números de ejemplo.
 import type { WorkoutSession } from "../../../packages/domain/src/workout.js";
+import { setVolumeKg } from "./training.js";
 
 export type Goal = "strength" | "muscle" | "fat" | "health";
 export type Experience = "beginner" | "intermediate" | "advanced";
@@ -125,7 +126,7 @@ export function summarizeWeek(sessions: ReadonlyArray<WorkoutSession & { planNam
   const last = [...finished].sort((left, right) => Date.parse(right.finishedAt!) - Date.parse(left.finishedAt!))[0];
   return {
     sessions: thisWeek.length,
-    volumeKg: thisWeek.reduce((total, session) => total + session.sets.reduce((sum, set) => sum + set.loadKg * set.repetitions, 0), 0),
+    volumeKg: thisWeek.reduce((total, session) => total + session.sets.reduce((sum, set) => sum + setVolumeKg(set), 0), 0),
     total: finished.length,
     last: last === undefined ? null : { finishedAt: last.finishedAt!, sets: last.sets.length, planName: last.planName ?? null },
   };

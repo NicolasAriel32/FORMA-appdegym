@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultGym, defaultTargetFor, equipmentFor, exerciseLogs, gymKey, parseWeightList, readGym, sanitizeTarget, trainedExerciseIds } from "../src/training.js";
+import { defaultGym, defaultTargetFor, distanceTarget, equipmentFor, exerciseLogs, gymKey, parseWeightList, readGym, sanitizeTarget, setUnitFor, setVolumeKg, trainedExerciseIds } from "../src/training.js";
 import type { WorkoutSession } from "../../../packages/domain/src/workout.js";
 
 const memory = (value: string | null) => ({ getItem: (key: string) => (key === gymKey ? value : null) });
@@ -53,4 +53,24 @@ test("arma el historial por ejercicio solo con sesiones terminadas", () => {
   ];
   assert.deepEqual(exerciseLogs(sessions, "demo-bench"), [{ finishedAt: "2026-11-01T10:00:00.000Z", sets: [{ loadKg: 60, repetitions: 10, effort: "ok" }] }]);
   assert.deepEqual(trainedExerciseIds(sessions), ["demo-squat", "demo-bench"]);
+});
+
+test("la caminata de granjero se mide en metros y no suma volumen", () => {
+  assert.equal(setUnitFor({ id: "demo-farmer" }), "meters");
+  assert.equal(setUnitFor({ id: "api-9", name: "Farmer's walk" }), "meters");
+  assert.equal(setUnitFor({ id: "api-9", name: "Paseo del granjero con mancuernas" }), "meters");
+  assert.equal(setUnitFor({ id: "demo-bench", name: "Press banca plano" }), "reps");
+  assert.equal(equipmentFor({ id: "demo-farmer" }), "dumbbell");
+  for (const goal of ["strength", "muscle", "fat", "health", null] as const) {
+    assert.deepEqual(defaultTargetFor(goal, "demo-farmer"), distanceTarget, "3 tramos de 20 a 40 m con cualquier objetivo");
+  }
+  assert.equal(setVolumeKg({ exerciseId: "demo-farmer", loadKg: 24, repetitions: 30 }), 0);
+  assert.equal(setVolumeKg({ exerciseId: "demo-bench", loadKg: 60, repetitions: 8 }), 480);
+  assert.equal(setVolumeKg({ loadKg: 10, repetitions: 10 }), 100, "sin ejercicio cuenta como repeticiones");
+});
+
+test("el rango en metros acepta tramos largos y el de repeticiones sigue en 50", () => {
+  assert.deepEqual(sanitizeTarget({ sets: 3, repMin: 30, repMax: 60 }, distanceTarget, "meters"), { sets: 3, repMin: 30, repMax: 60 });
+  assert.deepEqual(sanitizeTarget({ sets: 3, repMin: 30, repMax: 250 }, distanceTarget, "meters"), { sets: 3, repMin: 30, repMax: 40 });
+  assert.deepEqual(sanitizeTarget({ sets: 3, repMin: 8, repMax: 60 }, { sets: 3, repMin: 8, repMax: 12 }), { sets: 3, repMin: 8, repMax: 12 });
 });

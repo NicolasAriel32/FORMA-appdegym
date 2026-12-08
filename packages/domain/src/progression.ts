@@ -1,7 +1,7 @@
 // Progresión gamificada de FORMA: XP y niveles calculados desde sesiones.
 // La XP se deriva siempre de los datos de entrenamiento; nunca se guarda
 // como un valor editable, así no puede divergir de las sesiones reales.
-import { recordSessions, type ExerciseSessionLog } from "./overload.js";
+import { recordSessions, type ExerciseSessionLog, type SetUnit } from "./overload.js";
 
 export type ProgressionSession = {
   status: string;
@@ -40,11 +40,12 @@ export const levels: ReadonlyArray<{ name: LevelName; minXp: number }> = [
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const FINISHED = new Set(["finished_local", "finished_confirmed"]);
 
-export function computeProgression(sessions: ReadonlyArray<ProgressionSession>, now: number = Date.now()): Progression {
+/** `unitOf` dice en qué se mide cada ejercicio; sin él, todo cuenta como repeticiones. */
+export function computeProgression(sessions: ReadonlyArray<ProgressionSession>, now: number = Date.now(), unitOf?: (exerciseId: string) => SetUnit): Progression {
   const finished = sessions.filter((session) => FINISHED.has(session.status));
   const validSets = finished.reduce((total, session) => total + session.sets.filter((set) => set.repetitions > 0).length, 0);
   const streak = countActiveWeeksStreak(finished, now);
-  const records = countRecords(finished);
+  const records = countRecords(finished, unitOf);
   const xp = validSets * XP_PER_SET + finished.length * XP_PER_FINISHED_SESSION + streak * XP_PER_STREAK_WEEK + records * XP_PER_RECORD;
   return progressionFromXp(xp, streak, records);
 }
@@ -86,7 +87,7 @@ export function countActiveWeeksStreak(finished: ReadonlyArray<ProgressionSessio
 }
 
 /** Cada vez que un ejercicio supera su mejor 1RM estimado anterior suma un récord. */
-export function countRecords(finished: ReadonlyArray<ProgressionSession>): number {
+export function countRecords(finished: ReadonlyArray<ProgressionSession>, unitOf?: (exerciseId: string) => SetUnit): number {
   const byExercise = new Map<string, ExerciseSessionLog[]>();
   for (const session of finished) {
     if (session.finishedAt === null) continue;
@@ -98,6 +99,6 @@ export function countRecords(finished: ReadonlyArray<ProgressionSession>): numbe
     for (const [exerciseId, sets] of grouped) byExercise.set(exerciseId, [...(byExercise.get(exerciseId) ?? []), { finishedAt: session.finishedAt, sets }]);
   }
   let total = 0;
-  for (const logs of byExercise.values()) total += recordSessions(logs).length;
+  for (const [exerciseId, logs] of byExercise) total += recordSessions(logs, unitOf?.(exerciseId) ?? "reps").length;
   return total;
 }

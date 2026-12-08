@@ -1,7 +1,7 @@
 // Datos de entrenamiento del teléfono que alimentan la sobrecarga progresiva:
 // el equipo del gimnasio, cómo se carga cada ejercicio y el rango de repeticiones de cada plan.
-import type { EquipmentKind, ExerciseSessionLog, GymEquipment, RepTarget } from "../../../packages/domain/src/overload.js";
-import { normalizeWeights } from "../../../packages/domain/src/overload.js";
+import type { EquipmentKind, ExerciseSessionLog, GymEquipment, RepTarget, SetUnit } from "../../../packages/domain/src/overload.js";
+import { maxAmountFor, normalizeWeights } from "../../../packages/domain/src/overload.js";
 import type { WorkoutSession } from "../../../packages/domain/src/workout.js";
 import type { Goal } from "./firstPlan.js";
 
@@ -54,6 +54,7 @@ const equipmentById: Record<string, EquipmentKind> = {
   "demo-legpress": "plates",
   "demo-hammer": "dumbbell", "demo-dbcurl": "dumbbell", "demo-lateral": "dumbbell", "demo-incline": "dumbbell",
   "demo-dbrow": "dumbbell", "demo-lunge": "dumbbell", "demo-bulgarian": "dumbbell", "demo-dblsquat": "dumbbell",
+  "demo-farmer": "dumbbell",
   "demo-facepull": "machine", "demo-cablerow": "machine", "demo-legcurl": "machine", "demo-legext": "machine",
   "demo-pushdown": "machine", "demo-pecdeck": "machine", "demo-pulldown": "machine",
   "demo-pullup": "bodyweight", "demo-sissy": "bodyweight",
@@ -79,6 +80,29 @@ export const equipmentLabel: Record<EquipmentKind, string> = {
   bodyweight: "Peso corporal",
 };
 
+/**
+ * En qué se mide cada serie. Los acarreos (caminata de granjero) van en metros; el resto, en
+ * repeticiones. Los metros se guardan en el mismo campo `repetitions` de la serie.
+ */
+export function setUnitFor(exercise: { id: string; name?: string | undefined }): SetUnit {
+  if (exercise.id === "demo-farmer") return "meters";
+  return /granjero|farmer'?s? (?:walk|carry)/i.test(exercise.name ?? "") ? "meters" : "reps";
+}
+
+/** "reps" o "m" para las etiquetas cortas. */
+export function unitShort(unit: SetUnit): string {
+  return unit === "meters" ? "m" : "reps";
+}
+
+/** Rango por defecto de los acarreos: 3 tramos de 20 a 40 metros. */
+export const distanceTarget: RepTarget = { sets: 3, repMin: 20, repMax: 40 };
+
+/** Kilos movidos en una serie para el volumen. Las series en metros no suman: kg × metros no son kilos levantados. */
+export function setVolumeKg(set: { exerciseId?: string | undefined; loadKg: number; repetitions: number }): number {
+  if (set.exerciseId !== undefined && setUnitFor({ id: set.exerciseId }) === "meters") return 0;
+  return set.loadKg * set.repetitions;
+}
+
 /** Básicos multiarticulares: los únicos que van a rangos bajos cuando el objetivo es fuerza. */
 const compoundIds = new Set(["demo-squat", "demo-bench", "demo-row", "demo-rdl", "demo-deadlift", "demo-ohp", "demo-hipthrust", "demo-legpress", "demo-pullup", "demo-pulldown", "demo-incline", "demo-dbrow", "demo-cablerow", "demo-lunge", "demo-bulgarian", "demo-dblsquat"]);
 
@@ -88,18 +112,20 @@ const compoundIds = new Set(["demo-squat", "demo-bench", "demo-row", "demo-rdl",
  * a 4–6 repeticiones son incómodos y riesgosos para articulaciones chicas.
  */
 export function defaultTargetFor(goal: Goal | null, exerciseId?: string): RepTarget {
+  if (exerciseId !== undefined && setUnitFor({ id: exerciseId }) === "meters") return { ...distanceTarget };
   if (goal === "strength") return exerciseId === undefined || compoundIds.has(exerciseId) ? { sets: 4, repMin: 4, repMax: 6 } : { sets: 3, repMin: 8, repMax: 12 };
   if (goal === "fat") return { sets: 3, repMin: 10, repMax: 15 };
   if (goal === "health") return { sets: 3, repMin: 10, repMax: 12 };
   return { sets: 3, repMin: 8, repMax: 12 };
 }
 
-export function sanitizeTarget(value: unknown, fallback: RepTarget): RepTarget {
+export function sanitizeTarget(value: unknown, fallback: RepTarget, unit: SetUnit = "reps"): RepTarget {
+  const top = maxAmountFor(unit);
   if (value === null || typeof value !== "object") return fallback;
   const raw = value as Partial<RepTarget>;
   const sets = Number.isInteger(raw.sets) && raw.sets! >= 1 && raw.sets! <= 10 ? raw.sets! : fallback.sets;
-  const repMin = Number.isInteger(raw.repMin) && raw.repMin! >= 1 && raw.repMin! <= 50 ? raw.repMin! : fallback.repMin;
-  const repMax = Number.isInteger(raw.repMax) && raw.repMax! >= repMin && raw.repMax! <= 50 ? raw.repMax! : Math.max(repMin, fallback.repMax);
+  const repMin = Number.isInteger(raw.repMin) && raw.repMin! >= 1 && raw.repMin! <= top ? raw.repMin! : fallback.repMin;
+  const repMax = Number.isInteger(raw.repMax) && raw.repMax! >= repMin && raw.repMax! <= top ? raw.repMax! : Math.max(repMin, fallback.repMax);
   return { sets, repMin, repMax };
 }
 

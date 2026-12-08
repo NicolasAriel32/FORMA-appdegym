@@ -23,6 +23,24 @@ export type GymEquipment = {
 
 export type RepTarget = { sets: number; repMin: number; repMax: number };
 
+/**
+ * En qué se mide cada serie. Casi todo va en repeticiones; los acarreos (caminata de granjero)
+ * van en metros. El número se guarda en el mismo campo `repetitions` de la serie: la unidad la
+ * define el ejercicio, así la base de datos y la sincronización no cambian.
+ */
+export type SetUnit = "reps" | "meters";
+/** Los metros suben y bajan de a 5. */
+export const METERS_STEP = 5;
+/** Tope del rango objetivo según la unidad. */
+export function maxAmountFor(unit: SetUnit): number {
+  return unit === "meters" ? 200 : 50;
+}
+/** "30 m" o "12 repeticiones". */
+export function amountText(unit: SetUnit, value: number): string {
+  if (unit === "meters") return `${value} m`;
+  return `${value} ${value === 1 ? "repetición" : "repeticiones"}`;
+}
+
 export type PastSet = { loadKg: number; repetitions: number; effort?: Effort | undefined };
 /** Las series de UN ejercicio en una sesión terminada. */
 export type ExerciseSessionLog = { finishedAt: string; sets: PastSet[] };
@@ -160,48 +178,53 @@ export function bestOneRepMax(sets: ReadonlyArray<PastSet>, maxReps = 12): numbe
 }
 
 /** Qué sugerir para hoy, con la regla explicada. `history` puede venir en cualquier orden. */
-export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: RepTarget, kind: EquipmentKind, gym: GymEquipment): Suggestion {
+export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: RepTarget, kind: EquipmentKind, gym: GymEquipment, unit: SetUnit = "reps"): Suggestion {
   const { repMin, repMax } = sanitizeTarget(target);
+  const meters = unit === "meters";
+  const amount = (value: number) => amountText(unit, value);
+  const more = meters ? "metros" : "repeticiones";
   const ordered = [...history].filter((entry) => entry.sets.length > 0)
     .sort((left, right) => Date.parse(left.finishedAt) - Date.parse(right.finishedAt));
   const last = ordered.at(-1) ?? null;
   if (last === null) {
     return {
       kind: "first", loadKg: null, reps: repMin, last: null, previous: null,
-      title: `Buscá un peso para ${repMin} a ${repMax} repeticiones`,
-      reason: `Es la primera vez con este ejercicio. Elegí un peso con el que llegues a ${repMin}–${repMax} repeticiones y te queden 1 o 2 en reserva. Desde la próxima, FORMA te dice cuándo subir.`,
+      title: meters ? `Buscá un peso para caminar ${repMin} a ${repMax} m` : `Buscá un peso para ${repMin} a ${repMax} repeticiones`,
+      reason: meters
+        ? `Es la primera vez con este ejercicio. Elegí un peso con el que camines ${repMin}–${repMax} m con la postura firme y sin que se te abran las manos. Desde la próxima, FORMA te dice cuándo subir.`
+        : `Es la primera vez con este ejercicio. Elegí un peso con el que llegues a ${repMin}–${repMax} repeticiones y te queden 1 o 2 en reserva. Desde la próxima, FORMA te dice cuándo subir.`,
     };
   }
 
   const working = workingSets(last.sets);
   const load = working[0]!.loadKg;
   const reps = working.map((set) => set.repetitions);
-  const previous = `${loadLabel(kind, load)} × ${reps.join(", ")}`;
+  const previous = `${loadLabel(kind, load)} × ${reps.join(", ")}${meters ? " m" : ""}`;
   const anyHard = working.some((set) => set.effort === "hard");
   const allEasy = working.every((set) => set.effort === "easy");
   const plannedSets = sanitizeTarget(target).sets;
   const allAtTop = reps.every((value) => value >= repMax);
   const reachedTop = working.length >= plannedSets && allAtTop;
-  const atLeast = reps.some((value) => value > repMax) ? `${repMax} o más` : `${repMax}`;
+  const atLeast = `${repMax}${meters ? " m" : ""}${reps.some((value) => value > repMax) ? " o más" : ""}`;
   const belowRange = reps.filter((value) => value < repMin).length * 2 > reps.length;
 
   if (reachedTop && !anyHard) {
     const next = stepLoad(kind, load, 1, gym);
     if (next <= load + EPSILON) {
-      return { kind: "consolidate", loadKg: load, reps: repMax, last, title: `Mantené ${loadLabel(kind, load)} y sumá repeticiones`, previous, reason: `Ya usás el peso más alto disponible: seguí sumando repeticiones o una serie más.` };
+      return { kind: "consolidate", loadKg: load, reps: repMax, last, title: `Mantené ${loadLabel(kind, load)} y sumá ${more}`, previous, reason: `Ya usás el peso más alto disponible: seguí sumando ${more} o una serie más.` };
     }
     const bodyweight = kind === "bodyweight" && load === 0;
     return {
       kind: "increase", loadKg: next, reps: repMin, last,
       title: bodyweight ? `Sumá lastre: ${formatKg(next)} kg` : `Subí a ${loadLabel(kind, next)}`,
-      previous, reason: `Llegaste a ${atLeast} en todas las series${allEasy ? " y te sobraban repeticiones" : ""}: toca subir ${jumpLabel(kind, load, next)} y volver a ${repMin} repeticiones.`,
+      previous, reason: `Llegaste a ${atLeast} en todas las series${allEasy ? meters ? " y te sobraba resto" : " y te sobraban repeticiones" : ""}: toca subir ${jumpLabel(kind, load, next)} y volver a ${amount(repMin)}.`,
     };
   }
 
   if (reachedTop && anyHard) {
     return {
       kind: "consolidate", loadKg: load, reps: repMax, last,
-      title: `Repetí ${loadLabel(kind, load)} × ${repMax}`,
+      title: `Repetí ${loadLabel(kind, load)} × ${repMax}${meters ? " m" : ""}`,
       previous, reason: `Llegaste a ${atLeast} en todas, pero alguna serie fue al límite. Repetilo una vez más: cuando salga sin ir al límite, subimos a ${loadLabel(kind, stepLoad(kind, load, 1, gym))}.`,
     };
   }
@@ -210,7 +233,7 @@ export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: 
     return {
       kind: "consolidate", loadKg: load, reps: repMax, last,
       title: `Completá las ${plannedSets} series con ${loadLabel(kind, load)}`,
-      previous, reason: `Llegaste a ${atLeast} repeticiones, pero en ${working.length} de ${plannedSets} series. Hacé las ${plannedSets} series con este peso y, cuando todas lleguen a ${repMax}, subimos.`,
+      previous, reason: `Llegaste a ${atLeast}${meters ? "" : " repeticiones"}, pero en ${working.length} de ${plannedSets} series. Hacé las ${plannedSets} series con este peso y, cuando todas lleguen a ${meters ? amount(repMax) : repMax}, subimos.`,
     };
   }
 
@@ -219,7 +242,7 @@ export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: 
     return {
       kind: "decrease", loadKg: lower, reps: repMin, last,
       title: `Bajá a ${loadLabel(kind, lower)}`,
-      previous, reason: `Quedaste por debajo de ${repMin} repeticiones en la mayoría de las series. Con ${loadLabel(kind, lower)} vas a trabajar dentro del rango y en poco tiempo volvés a subir.`,
+      previous, reason: `Quedaste por debajo de ${amount(repMin)} en la mayoría de las series. Con ${loadLabel(kind, lower)} vas a trabajar dentro del rango y en poco tiempo volvés a subir.`,
     };
   }
 
@@ -228,60 +251,67 @@ export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: 
     if (lighter < load - EPSILON) {
       return {
         kind: "deload", loadKg: lighter, reps: repMax, last,
-        title: `Descarga: ${loadLabel(kind, lighter)} × ${repMax}`,
-        previous, reason: `Llevás 3 sesiones con ${loadLabel(kind, load)} sin sumar repeticiones. Bajá cerca de un 10% una sesión, hacé las series cómodas y volvé a subir: así se destraba el estancamiento.`,
+        title: `Descarga: ${loadLabel(kind, lighter)} × ${repMax}${meters ? " m" : ""}`,
+        previous, reason: `Llevás 3 sesiones con ${loadLabel(kind, load)} sin sumar ${more}. Bajá cerca de un 10% una sesión, hacé las series cómodas y volvé a subir: así se destraba el estancamiento.`,
       };
     }
   }
 
-  const goal = Math.min(repMax, Math.max(repMin, Math.min(...reps) + 1));
+  // En metros se suma de a 5 y se redondea al múltiplo de 5 siguiente (28 m → 30 m).
+  const lowest = Math.min(...reps);
+  const raised = meters ? Math.ceil((lowest + 1) / METERS_STEP) * METERS_STEP : lowest + 1;
+  const goal = Math.min(repMax, Math.max(repMin, raised));
   const next = stepLoad(kind, load, 1, gym);
   const missing = reps.filter((value) => value < repMax).length;
   return {
     kind: "add_reps", loadKg: load, reps: goal, last,
-    title: `Mismo peso, buscá ${goal} repeticiones`,
-    previous, reason: `Mantené ${loadLabel(kind, load)} y sumá 1 repetición en ${missing === reps.length ? "cada serie" : "las series que no llegaron"}. Cuando hagas ${repMax} en todas, subimos${next > load + EPSILON ? ` a ${loadLabel(kind, next)}` : ""}.`,
+    title: `Mismo peso, buscá ${amount(goal)}`,
+    previous, reason: `Mantené ${loadLabel(kind, load)} y sumá ${meters ? `${METERS_STEP} m` : "1 repetición"} en ${missing === reps.length ? "cada serie" : "las series que no llegaron"}. Cuando hagas ${meters ? amount(repMax) : repMax} en todas, subimos${next > load + EPSILON ? ` a ${loadLabel(kind, next)}` : ""}.`,
   };
 }
 
 export type SetTip = { tone: "up" | "down" | "good"; text: string };
 
 /** Consejo inmediato después de una serie, para la siguiente del mismo ejercicio. */
-export function tipAfterSet(set: PastSet, target: RepTarget, kind: EquipmentKind, gym: GymEquipment): SetTip | null {
+export function tipAfterSet(set: PastSet, target: RepTarget, kind: EquipmentKind, gym: GymEquipment, unit: SetUnit = "reps"): SetTip | null {
   const { repMin, repMax } = sanitizeTarget(target);
+  const suffix = unit === "meters" ? " m" : "";
   if (set.repetitions > repMax && set.effort === "easy") {
     const next = stepLoad(kind, set.loadKg, 1, gym);
     if (next > set.loadKg + EPSILON) return { tone: "up", text: `Te sobró: podés pasar a ${loadLabel(kind, next)} en la próxima serie.` };
   }
   if (set.repetitions < repMin && set.effort === "hard" && set.loadKg > 0) {
-    return { tone: "down", text: `Quedaste debajo de ${repMin}: bajá a ${loadLabel(kind, stepLoad(kind, set.loadKg, -1, gym))} en la próxima serie.` };
+    return { tone: "down", text: `Quedaste debajo de ${repMin}${suffix}: bajá a ${loadLabel(kind, stepLoad(kind, set.loadKg, -1, gym))} en la próxima serie.` };
   }
   if (set.repetitions >= repMin && set.repetitions <= repMax && set.effort !== "hard") {
-    return { tone: "good", text: `Dentro del rango (${repMin}–${repMax}). Mantené el peso.` };
+    return { tone: "good", text: `Dentro del rango (${repMin}–${repMax}${suffix}). Mantené el peso.` };
   }
   return null;
 }
 
 export type ExercisePoint = {
   finishedAt: string; topLoadKg: number; topReps: number; oneRepMax: number | null; sets: PastSet[];
-  /** Lo que se grafica y define récords: 1RM estimado en kg, o repeticiones si el ejercicio es sin peso. */
+  /** Lo que se grafica y define récords: 1RM estimado en kg, repeticiones si el ejercicio es sin peso, o la carga más alta si se mide en metros. */
   value: number;
 };
-export type ProgressUnit = "kg" | "reps";
+/** kg: 1RM estimado. reps: repeticiones sin peso. carry: kilos de la serie más pesada de un acarreo. */
+export type ProgressUnit = "kg" | "reps" | "carry";
 
 /**
  * Una entrada por sesión, de la más vieja a la más nueva, para la curva de progreso.
  * Si el ejercicio nunca llevó peso (dominadas sin lastre) se mide en repeticiones; si no, en
  * 1RM estimado, y se dejan afuera las sesiones sin una serie medible para no mezclar unidades.
  */
-export function exerciseTimeline(history: ReadonlyArray<ExerciseSessionLog>): { unit: ProgressUnit; points: ExercisePoint[] } {
+export function exerciseTimeline(history: ReadonlyArray<ExerciseSessionLog>, setUnit: SetUnit = "reps"): { unit: ProgressUnit; points: ExercisePoint[] } {
   const raw = [...history].filter((entry) => entry.sets.length > 0)
     .sort((left, right) => Date.parse(left.finishedAt) - Date.parse(right.finishedAt))
     .map((entry) => {
       const top = workingSets(entry.sets);
       const topReps = Math.max(...top.map((set) => set.repetitions));
-      return { finishedAt: entry.finishedAt, topLoadKg: top[0]!.loadKg, topReps, oneRepMax: bestOneRepMax(entry.sets, PERSONAL_MAX_REPS), sets: entry.sets };
+      return { finishedAt: entry.finishedAt, topLoadKg: top[0]!.loadKg, topReps, oneRepMax: setUnit === "meters" ? null : bestOneRepMax(entry.sets, PERSONAL_MAX_REPS), sets: entry.sets };
     });
+  // En metros no hay 1RM: se sigue la carga de la serie más pesada.
+  if (setUnit === "meters") return { unit: "carry", points: raw.filter((point) => point.topLoadKg > 0).map((point) => ({ ...point, value: point.topLoadKg })) };
   if (raw.length > 0 && raw.every((point) => point.topLoadKg === 0)) {
     return { unit: "reps", points: raw.map((point) => ({ ...point, value: point.topReps })) };
   }
@@ -289,10 +319,10 @@ export function exerciseTimeline(history: ReadonlyArray<ExerciseSessionLog>): { 
 }
 
 /** Sesiones que superaron todas las anteriores del mismo ejercicio (la primera no cuenta). */
-export function recordSessions(history: ReadonlyArray<ExerciseSessionLog>): ExercisePoint[] {
+export function recordSessions(history: ReadonlyArray<ExerciseSessionLog>, setUnit: SetUnit = "reps"): ExercisePoint[] {
   let best: number | null = null;
   const records: ExercisePoint[] = [];
-  for (const point of exerciseTimeline(history).points) {
+  for (const point of exerciseTimeline(history, setUnit).points) {
     if (best !== null && point.value > best + EPSILON) records.push(point);
     if (best === null || point.value > best) best = point.value;
   }

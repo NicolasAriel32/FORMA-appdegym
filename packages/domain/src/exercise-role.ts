@@ -7,7 +7,7 @@ export type ExerciseRole = "basic" | "secondary" | "accessory";
 /** Los seis patrones de los básicos. */
 export type MovementPattern = "knee" | "hip" | "hpush" | "vpush" | "hpull" | "vpull";
 /** Músculo que aísla un accesorio. */
-export type AccessoryFocus = "quads" | "hamstrings" | "glutes" | "chest" | "side-delts" | "rear-delts" | "biceps" | "triceps";
+export type AccessoryFocus = "quads" | "hamstrings" | "glutes" | "chest" | "side-delts" | "rear-delts" | "biceps" | "triceps" | "grip";
 
 export type RoleInfo =
   | { role: "basic" | "secondary"; pattern: MovementPattern }
@@ -38,6 +38,7 @@ export const focusLabel: Record<AccessoryFocus, string> = {
   "rear-delts": "Deltoides posterior",
   biceps: "Bíceps",
   triceps: "Tríceps",
+  grip: "Agarre y trapecio",
 };
 
 /** "Básico · Rodilla dominante" o "Accesorio · Bíceps". */

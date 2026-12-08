@@ -4,8 +4,8 @@ import "./routine-editor.css";
 import { exercisePhotoFor } from "./ExerciseRepetition.js";
 import { demonstrationFor, muscleGroupFor, muscleGroups, type MuscleGroup } from "./exerciseCatalog.js";
 import { Icon } from "./Icon.js";
-import type { RepTarget } from "../../../packages/domain/src/overload.js";
-import { equipmentFor, equipmentLabel } from "./training.js";
+import { maxAmountFor, METERS_STEP, type RepTarget, type SetUnit } from "../../../packages/domain/src/overload.js";
+import { equipmentFor, equipmentLabel, setUnitFor } from "./training.js";
 import { trainingZones, zoneForRange } from "../../../packages/domain/src/training-zones.js";
 import { describeRole, isRoleOrdered, roleLabel, sortByRole, type RoleInfo } from "../../../packages/domain/src/exercise-role.js";
 
@@ -30,6 +30,13 @@ type Props = {
   roleOf?: (exercise: { id: string; name: string }) => RoleInfo | undefined;
 };
 
+/** Tramos frecuentes de la caminata de granjero, en metros. */
+const meterPresets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> = [
+  { label: "Pesado", repMin: 15, repMax: 25 },
+  { label: "Medio", repMin: 20, repMax: 40 },
+  { label: "Largo", repMin: 30, repMax: 60 },
+];
+
 const presets: ReadonlyArray<{ label: string; repMin: number; repMax: number }> = [
   { label: "Fuerza", repMin: 4, repMax: 6 },
   { label: "Músculo", repMin: 8, repMax: 12 },
@@ -41,12 +48,15 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
   const [targets, setTargets] = useState<Record<string, RepTarget>>(initialTargets);
   const [openTarget, setOpenTarget] = useState<string | null>(null);
   const targetOf = (id: string): RepTarget => targets[id] ?? targetDefaults(id);
+  const unitOf = (id: string): SetUnit => setUnitFor({ id, name: exercises.find((exercise) => exercise.id === id)?.name });
   const changeTarget = (id: string, patch: Partial<RepTarget>) => setTargets((current) => {
     const previous = current[id] ?? targetDefaults(id);
     const next = { ...previous, ...patch };
+    const top = maxAmountFor(unitOf(id));
+    const bottom = unitOf(id) === "meters" ? METERS_STEP : 1;
     next.sets = Math.min(10, Math.max(1, next.sets));
-    next.repMin = Math.min(50, Math.max(1, next.repMin));
-    next.repMax = Math.min(50, Math.max(1, next.repMax));
+    next.repMin = Math.min(top, Math.max(bottom, next.repMin));
+    next.repMax = Math.min(top, Math.max(bottom, next.repMax));
     // Si un tope cruza al otro, lo arrastra: bajar el máximo debajo del mínimo baja los dos.
     if (next.repMin > next.repMax) {
       if (patch.repMax !== undefined) next.repMin = next.repMax;
@@ -112,6 +122,8 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
               const photo = exercisePhotoFor(demonstrationFor(exercise));
               const target = targetOf(id);
               const editing = openTarget === id;
+              const meters = unitOf(id) === "meters";
+              const step = meters ? METERS_STEP : 1;
               return <li key={id} className={id === lastAdded ? "is-new" : undefined}>
                 <span className="rx-position">{index + 1}</span>
                 {photo ? <img src={photo} alt="" width={240} height={240} /> : <span className="rx-thumb-fallback"><Icon name="train" size={16} /></span>}
@@ -122,18 +134,20 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
                   <button type="button" onClick={() => toggle(id)} aria-label={`Quitar ${exercise.name}`}><Icon name="close" size={15} /></button>
                 </span>
                 {demo && <button type="button" className={`rx-target ${editing ? "is-open" : ""}`} aria-expanded={editing} onClick={() => setOpenTarget(editing ? null : id)}>
-                  <span><strong>{target.sets} × {target.repMin}–{target.repMax}</strong> reps · {equipmentLabel[equipmentFor(exercise)]}</span>
+                  <span><strong>{target.sets} × {target.repMin}–{target.repMax}</strong> {meters ? "m" : "reps"} · {equipmentLabel[equipmentFor(exercise)]}</span>
                   <span className="rx-target-edit">{editing ? "Listo" : "Cambiar"}</span>
                 </button>}
                 {demo && editing && <div className="rx-target-panel">
-                  <div className="rx-presets" role="group" aria-label="Rangos frecuentes">{presets.map((preset) => <button key={preset.label} type="button" aria-pressed={target.repMin === preset.repMin && target.repMax === preset.repMax} onClick={() => changeTarget(id, { repMin: preset.repMin, repMax: preset.repMax })}>{preset.label} <small>{preset.repMin}–{preset.repMax} · {zoneForRange(preset.repMin, preset.repMax).label.split(" · ")[0]}</small></button>)}</div>
+                  <div className="rx-presets" role="group" aria-label="Rangos frecuentes">{(meters ? meterPresets : presets).map((preset) => <button key={preset.label} type="button" aria-pressed={target.repMin === preset.repMin && target.repMax === preset.repMax} onClick={() => changeTarget(id, { repMin: preset.repMin, repMax: preset.repMax })}>{preset.label} <small>{preset.repMin}–{preset.repMax}{meters ? " m" : ` · ${zoneForRange(preset.repMin, preset.repMax).label.split(" · ")[0]}`}</small></button>)}</div>
                   <div className="rx-mini-steppers">
                     <MiniStepper label="Series" value={target.sets} onChange={(value) => changeTarget(id, { sets: value })} />
-                    <MiniStepper label="Reps mín." value={target.repMin} onChange={(value) => changeTarget(id, { repMin: value })} />
-                    <MiniStepper label="Reps máx." value={target.repMax} onChange={(value) => changeTarget(id, { repMax: value })} />
+                    <MiniStepper label={meters ? "Metros mín." : "Reps mín."} value={target.repMin} step={step} onChange={(value) => changeTarget(id, { repMin: value })} />
+                    <MiniStepper label={meters ? "Metros máx." : "Reps máx."} value={target.repMax} step={step} onChange={(value) => changeTarget(id, { repMax: value })} />
                   </div>
-                  <p className="rx-target-help"><strong>{zoneForRange(target.repMin, target.repMax).label}.</strong> {zoneForRange(target.repMin, target.repMax).zones.map((number) => trainingZones[number].title).join(" / ")}.</p>
-                  <p className="rx-target-help">Con el mismo peso sumás repeticiones hasta hacer {target.repMax} en todas las series. Ahí FORMA te dice que subas y volvés a {target.repMin}.</p>
+                  {meters
+                    ? <p className="rx-target-help">Cada serie es un tramo caminando. Con el mismo peso sumás metros hasta hacer {target.repMax} m en todas las series. Ahí FORMA te dice que subas de mancuerna y volvés a {target.repMin} m.</p>
+                    : <><p className="rx-target-help"><strong>{zoneForRange(target.repMin, target.repMax).label}.</strong> {zoneForRange(target.repMin, target.repMax).zones.map((number) => trainingZones[number].title).join(" / ")}.</p>
+                  <p className="rx-target-help">Con el mismo peso sumás repeticiones hasta hacer {target.repMax} en todas las series. Ahí FORMA te dice que subas y volvés a {target.repMin}.</p></>}
                 </div>}
               </li>;
             })}</ol></>}
@@ -175,13 +189,13 @@ export function RoutineEditor({ mode, initialName, initialDescription, initialEx
   </div>;
 }
 
-function MiniStepper({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }): ReactElement {
+function MiniStepper({ label, value, step = 1, onChange }: { label: string; value: number; step?: number; onChange: (value: number) => void }): ReactElement {
   return <div className="rx-mini">
     <span>{label}</span>
     <div>
-      <button type="button" onClick={() => onChange(value - 1)} aria-label={`Restar en ${label.toLocaleLowerCase("es")}`}><Icon name="minus" size={14} /></button>
+      <button type="button" onClick={() => onChange(value - step)} aria-label={`Restar en ${label.toLocaleLowerCase("es")}`}><Icon name="minus" size={14} /></button>
       <strong aria-live="polite">{value}</strong>
-      <button type="button" onClick={() => onChange(value + 1)} aria-label={`Sumar en ${label.toLocaleLowerCase("es")}`}><Icon name="plus" size={14} /></button>
+      <button type="button" onClick={() => onChange(value + step)} aria-label={`Sumar en ${label.toLocaleLowerCase("es")}`}><Icon name="plus" size={14} /></button>
     </div>
   </div>;
 }

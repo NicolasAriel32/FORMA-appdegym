@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import "./nutrition.css";
+import { nutritionKey } from "./cloudSync.js";
 import { BodyProfileError, estimateMacroTargets, type ActivityLevel, type BodyGoal, type BodyProfile, type BiologicalSex } from "../../../packages/domain/src/nutrition-targets.js";
 
 type Goals = { calories: number; protein: number; carbs: number; fats: number };
@@ -61,8 +62,9 @@ function numberFrom(form: FormData, key: string): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-export function NutritionView({ ownerId, onBack }: { ownerId: string | null; onBack: () => void }): ReactElement {
-  const storageKey = "forma.nutrition.v1." + (ownerId ?? "demo");
+/** Una sola clave por teléfono (antes dependía de la identidad del API); con cuenta se guarda también en la nube. */
+export function NutritionView({ onBack }: { onBack: () => void }): ReactElement {
+  const storageKey = nutritionKey;
   const [data, setData] = useState<NutritionData>(() => readNutritionData(storageKey));
   const [editor, setEditor] = useState<"food" | "goals" | "calculator" | null>(null);
   const [message, setMessage] = useState<string | null>(null);

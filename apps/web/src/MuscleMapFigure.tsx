@@ -1,60 +1,81 @@
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import type { MapSide, MapZone } from "./workout/muscle-map.js";
 
-type Region = { zone: MapZone; paths: string[]; mirrored?: boolean };
-const chest: Region = { zone: "Pecho", mirrored: true, paths: [
-  "M106 81 Q91 70 78 76 Q68 80 61 94 Q64 110 84 115 Q98 117 106 107Z",
-] };
-const core: Region = { zone: "Core", paths: [
-  "M110 116 Q101 120 90 117 Q85 125 85 139 L92 171 Q99 188 110 195 Q121 188 128 171 L135 139 Q135 125 130 117 Q119 120 110 116Z",
-  "M83 119 Q77 117 68 108 Q71 137 79 154 L93 172 Q87 151 82 135Z",
-  "M137 119 Q143 117 152 108 Q149 137 141 154 L127 172 Q133 151 138 135Z",
-] };
-const back: Region = { zone: "Espalda", mirrored: true, paths: [
-  "M107 64 Q100 80 83 84 Q76 85 73 80 L70 85 Q81 103 92 111 L107 125Z",
-  "M106 126 Q93 115 84 107 Q76 101 70 98 Q68 107 70 119 Q75 138 93 152 L106 173Z",
-  "M106 172 Q100 162 88 153 Q82 153 79 163 L79 176 Q94 175 106 187Z",
-] };
-const shoulders: Region = { zone: "Hombros", mirrored: true, paths: [
-  "M72 77 Q55 73 46 91 Q43 101 46 118 Q61 113 67 102 Q70 91 76 82Z",
-] };
-const arms: Region = { zone: "Brazos", mirrored: true, paths: [
-  "M63 106 Q66 120 57 137 Q52 148 45 160 Q39 157 35 153 Q36 136 43 119 Q52 114 63 106Z",
-  "M43 162 Q42 174 32 190 L25 202 L19 199 Q20 181 25 165 Q29 155 34 154Z",
-] };
-const frontLegs: Region = { zone: "Piernas", mirrored: true, paths: [
-  "M103 198 Q95 184 81 182 Q65 186 63 211 Q62 241 72 270 Q81 281 93 268 Q94 251 99 234 Q105 215 103 198Z",
-  "M73 280 Q81 275 91 277 Q96 291 91 313 Q88 332 82 351 L73 351 Q68 329 68 307 Q65 287 73 280Z",
-] };
-const rearLegs: Region = { zone: "Piernas", mirrored: true, paths: [
-  "M106 192 Q99 178 84 179 Q68 182 64 200 Q61 216 70 228 Q82 235 95 225 Q105 216 106 192Z",
-  "M71 232 Q84 239 96 227 Q99 249 92 274 Q80 281 71 266 Q65 250 71 232Z",
-  "M72 281 Q81 275 92 281 Q97 302 90 321 Q84 338 82 352 L72 352 Q69 328 68 310 Q63 292 72 281Z",
-] };
-const figureLeft = "M110 57 L101 55 Q97 65 89 68 Q76 72 62 72 Q47 74 42 92 L37 121 Q32 139 29 153 Q23 171 18 195 Q15 200 11 205 Q7 215 10 225 Q13 232 18 231 L20 220 Q20 213 23 213 L24 223 Q30 228 33 217 L33 204 Q47 177 49 165 Q57 152 64 140 Q69 148 68 160 L59 186 Q53 216 62 252 L66 274 Q62 293 64 311 L70 353 Q69 362 64 366 Q56 372 58 380 Q61 386 77 384 Q93 385 94 377 Q93 365 90 353 Q93 337 97 321 Q102 301 97 277 Q102 247 107 228 Q110 215 110 204Z";
+// Una lámina con ambos ángulos. Vite incluye el archivo local en el paquete que se cachea offline.
+const atlas = new URL("./assets/muscle-manikin.webp", import.meta.url).href;
+type Region = { zone: MapZone; paths: string[] };
+
+const front: Region[] = [
+  { zone: "Pecho", paths: [
+    "M423 206 C400 202 376 213 356 233 C343 245 339 266 343 281 C356 298 386 301 407 290 C420 283 427 272 427 255 C429 236 428 215 423 206Z",
+  ] },
+  { zone: "Core", paths: [
+    "M427 289 C410 292 396 303 376 301 C363 300 354 293 346 297 C347 324 353 354 358 379 L351 422 C368 430 395 438 427 435Z",
+  ] },
+  { zone: "Hombros", paths: [
+    "M360 209 C339 197 321 203 308 221 C295 234 292 253 293 273 C302 282 316 283 327 273 C332 252 341 230 360 209Z",
+  ] },
+  { zone: "Brazos", paths: [
+    "M329 278 C312 278 300 270 290 277 C278 293 278 317 276 340 C281 355 290 371 300 369 C316 361 325 337 333 311Z",
+    "M271 347 C257 359 248 380 242 401 C235 427 229 459 221 485 L242 501 C253 478 268 459 279 439 C290 421 303 396 304 375 C292 378 279 366 271 347Z",
+  ] },
+  { zone: "Piernas", paths: [
+    "M333 555 C335 592 327 622 335 648 C340 666 349 684 368 688 C389 684 397 661 407 637 C419 607 426 582 428 558 C396 563 369 561 333 555Z",
+    "M340 681 C333 709 325 735 322 762 C315 794 323 820 327 851 L329 910 C338 920 349 922 358 914 C362 890 368 858 374 832 C386 800 393 766 391 742 C389 720 384 701 374 688 C362 697 350 692 340 681Z",
+  ] },
+];
+
+const rear: Region[] = [
+  { zone: "Espalda", paths: [
+    "M1095 150 C1084 153 1076 164 1063 175 C1043 186 1023 198 1013 214 C1005 227 1008 246 1005 263 C1000 286 1007 311 1014 333 C1024 355 1026 373 1021 397 L1020 414 C1044 411 1069 411 1095 416Z",
+  ] },
+  { zone: "Hombros", paths: [
+    "M1023 203 C1006 195 990 200 976 213 C966 225 960 241 961 262 C977 267 988 258 1006 252 C1008 234 1015 216 1023 203Z",
+  ] },
+  { zone: "Brazos", paths: [
+    "M1004 258 C986 262 977 268 962 270 C950 283 946 306 944 328 C947 345 953 366 965 368 C978 362 990 338 998 315 C1004 296 1007 278 1004 258Z",
+    "M940 339 C927 360 921 377 913 401 C907 425 899 454 890 488 L910 501 C918 478 933 457 945 438 C957 417 966 396 969 374 C956 375 946 360 940 339Z",
+  ] },
+  { zone: "Piernas", paths: [
+    "M1006 476 C1025 481 1063 481 1082 498 C1090 507 1088 524 1083 538 C1057 544 1029 544 1000 540 C999 518 1001 493 1006 476Z",
+    "M997 557 C991 585 999 618 1004 643 C1012 669 1024 690 1040 704 C1060 685 1075 638 1084 606 L1093 558 C1058 562 1026 558 997 557Z",
+    "M1011 698 C996 722 988 750 987 779 C985 809 996 841 1001 875 L1004 912 C1014 919 1023 918 1031 909 C1035 887 1042 863 1047 836 C1059 807 1061 777 1055 753 C1052 730 1046 714 1038 708Z",
+  ] },
+];
 
 type Props = { side: MapSide; selected: MapZone; effective: (zone: MapZone) => number; onSelect: (zone: MapZone) => void };
 
-/** Ilustración vectorial original. Los botones externos duplican todos los destinos del dibujo. */
+function contours(region: Region, mirror: string): ReactElement[] {
+  return region.paths.flatMap((d, index) => [
+    <path key={index} d={d} />,
+    <path key={`mirror-${index}`} d={d} transform={mirror} />,
+  ]);
+}
+
 export function MuscleMapFigure({ side, selected, effective, onSelect }: Props): ReactElement {
-  const rear = side === "Atrás";
-  const regions = rear ? [back, shoulders, arms, rearLegs] : [chest, core, shoulders, arms, frontLegs];
-  return <svg viewBox="0 0 220 390" className="muscle-map-figure" aria-hidden="true">
-    <defs><linearGradient id="forma-muscle-silhouette" x1="0" y1="0" x2="0" y2="1">
-      <stop stopColor="#41384f" /><stop offset="1" stopColor="#29233a" />
-    </linearGradient></defs>
-    <ellipse cx="110" cy="375" rx="73" ry="10" fill="#0c0913" opacity=".45" />
-    <g className="muscle-map-outline">
-      <path d={figureLeft} /><path d={figureLeft} transform="translate(220 0) scale(-1 1)" />
-      <ellipse cx="110" cy="34" rx="22" ry="28" />
-    </g>
-    <path d={rear ? "M97 53 Q110 48 123 53 M110 56 L110 67 M109 188 L109 222" : "M100 53 Q110 58 120 53 M110 67 L110 79 M90 151 L130 151 M93 164 L127 164"} className="muscle-map-lines" />
-    {regions.map(({ zone, paths, mirrored }) => <g key={zone} data-zone={zone}
-      className={`muscle-map-region${selected === zone ? " is-selected" : effective(zone) > 0 ? " has-series" : ""}`}
-      onClick={() => onSelect(zone)}>
-      {paths.map((path, index) => <path key={index} d={path} />)}
-      {mirrored && paths.map((path, index) => <path key={`ref-${index}`} d={path} transform="translate(220 0) scale(-1 1)" />)}
-    </g>)}
-    {!rear && <path className="muscle-map-lines is-over" d="M110 116 L110 187 M90 133 L130 133 M88 146 L132 146 M91 158 L129 158 M98 172 L122 172" />}
+  const id = useId();
+  const back = side === "Atrás";
+  const regions = back ? rear : front;
+  const mirror = `translate(${back ? 2198 : 862} 0) scale(-1 1)`;
+  const lit = regions.filter(({ zone }) => selected === zone || effective(zone) > 0);
+  return <svg viewBox={back ? "853 18 493 984" : "185 18 493 984"} className="muscle-map-figure" aria-hidden="true">
+    <defs>
+      <filter id={`${id}-warm`} colorInterpolationFilters="sRGB"><feColorMatrix type="matrix"
+        values="1.14 0 0 0 .24  0 .64 0 0 .035  0 0 .34 0 .025  0 0 0 1 0" /></filter>
+      <filter id={`${id}-violet`} colorInterpolationFilters="sRGB"><feColorMatrix type="matrix"
+        values=".91 0 0 0 .09  0 .79 0 0 .015  0 0 1.07 0 .11  0 0 0 1 0" /></filter>
+      <filter id={`${id}-edge`} x="-12%" y="-12%" width="124%" height="124%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur stdDeviation="4" />
+      </filter>
+      {lit.map((region) => <mask key={region.zone} id={`${id}-mask-${region.zone}`} maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="1024">
+        <g fill="white" filter={`url(#${id}-edge)`}>{contours(region, mirror)}</g>
+      </mask>)}
+    </defs>
+    <image href={atlas} width="1536" height="1024" pointerEvents="none" />
+    {lit.map(({ zone }) => <image key={zone} href={atlas} width="1536" height="1024" pointerEvents="none"
+      opacity={selected === zone ? ".95" : ".75"} mask={`url(#${id}-mask-${zone})`}
+      filter={`url(#${id}-${selected === zone ? "warm" : "violet"})`} />)}
+    {regions.map((region) => <g key={region.zone} data-zone={region.zone} className="muscle-map-hit-area"
+      onClick={() => onSelect(region.zone)}>{contours(region, mirror)}</g>)}
   </svg>;
 }

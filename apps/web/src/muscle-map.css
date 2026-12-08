@@ -19,17 +19,12 @@
 .muscle-map-body { display: grid; justify-items: center; gap: .68rem; padding: .72rem; background: radial-gradient(ellipse at center, #2a2040 0%, #15111f 70%); }
 .muscle-map-sides { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 16rem); background: #29213b; border-radius: .8rem; padding: .2rem; }
 .muscle-map-sides button[aria-pressed="true"] { background: #7356af; font-weight: 700; }
-.muscle-map-figure { width: auto; height: clamp(215px, 65vw, 290px); display: block; overflow: visible; }
-.muscle-map-outline { fill: url(#forma-muscle-silhouette); stroke: #6d5a7b; stroke-width: 1.2; }
-.muscle-map-lines { fill: none; stroke: #261e32; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
-.muscle-map-region { fill: #493e5a; stroke: #21192f; stroke-width: 1.7; stroke-linejoin: round; cursor: pointer; }
-.muscle-map-region.has-series { fill: #9c7cd2; }
-.muscle-map-region.is-selected { fill: var(--map-coral); filter: drop-shadow(0 0 5px #fd815a55); }
-.muscle-map-lines.is-over { stroke: #241934; opacity: .65; }
+.muscle-map-figure { width: auto; height: clamp(235px, 70vw, 320px); display: block; overflow: hidden; }
+.muscle-map-hit-area { fill: transparent; cursor: pointer; pointer-events: all; }
 .muscle-map-legend, .muscle-map-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .32rem .6rem; }
 .muscle-map-legend { color: var(--map-muted); font-size: .71rem; }
 .muscle-map-legend span { display: inline-flex; align-items: center; gap: .25rem; }
-.muscle-map-legend i { position: static; width: .55rem; height: .55rem; border-radius: 50%; background: #655574; }
+.muscle-map-legend i { position: static; width: .55rem; height: .55rem; border-radius: 50%; background: #a395ac; }
 .muscle-map-legend i.has-series { background: #9c7cd2; }
 .muscle-map-legend i.is-selected { background: var(--map-coral); }
 .muscle-map-chips button { border: 1px solid var(--map-line); padding-inline: .55rem; font-size: .82rem; }

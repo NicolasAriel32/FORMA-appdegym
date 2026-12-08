@@ -674,6 +674,7 @@ h1, h2, h3 { text-wrap: balance; }
 .effective-count small { color: #8d92a5; font-size: .68rem; font-weight: 800; }
 .effective-rows li.is-empty .effective-group, .effective-rows li.is-empty .effective-count { color: #6d7285; }
 .effective-help { margin: -4px 0 0; color: #b4b7c6; font-size: .76rem; line-height: 1.55; }
+.effective-live { display: flex; align-items: center; gap: 8px; margin: 0; color: #9fe8c6; font-size: .78rem; font-weight: 600; }
 .effective-help b { color: #f2f1fa; }
 
 /* Navegación dentro de la sesión sin marcar ejercicios como completados. */

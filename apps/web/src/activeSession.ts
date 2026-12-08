@@ -35,9 +35,9 @@ function toSet(value: unknown): StoredSet | null {
 }
 
 /** Lee la sesión guardada; si está rota o no tiene ejercicios, devuelve null. */
-export function readActiveSession(storage: Pick<Storage, "getItem"> = localStorage): StoredActiveSession | null {
+export function readActiveSession(storage?: Pick<Storage, "getItem">): StoredActiveSession | null {
   try {
-    const value: unknown = JSON.parse(storage.getItem(activeSessionKey) ?? "null");
+    const value: unknown = JSON.parse((storage ?? globalThis.localStorage).getItem(activeSessionKey) ?? "null");
     if (value === null || typeof value !== "object") return null;
     const raw = value as Record<string, unknown>;
     if (typeof raw.name !== "string" || typeof raw.startedAt !== "string" || !Number.isFinite(Date.parse(raw.startedAt))) return null;
@@ -58,12 +58,13 @@ export function readActiveSession(storage: Pick<Storage, "getItem"> = localStora
   }
 }
 
-export function saveActiveSession(session: StoredActiveSession, storage: Pick<Storage, "setItem"> = localStorage): void {
-  try { storage.setItem(activeSessionKey, JSON.stringify(session)); } catch { /* sin espacio: queda solo en memoria */ }
+export function saveActiveSession(session: StoredActiveSession, storage?: Pick<Storage, "setItem">): boolean {
+  try { (storage ?? globalThis.localStorage).setItem(activeSessionKey, JSON.stringify(session)); return true; }
+  catch { return false; }
 }
 
-export function clearActiveSession(storage: Pick<Storage, "removeItem"> = localStorage): void {
-  try { storage.removeItem(activeSessionKey); } catch { /* idem */ }
+export function clearActiveSession(storage?: Pick<Storage, "removeItem">): void {
+  try { (storage ?? globalThis.localStorage).removeItem(activeSessionKey); } catch { /* idem */ }
 }
 
 export function countSets(session: Pick<StoredActiveSession, "setsByExercise">): number {

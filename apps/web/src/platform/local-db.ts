@@ -16,6 +16,7 @@ export const LOCAL_STORE_NAMES = {
 export type WorkoutPlanSnapshot = {
   sessionId: SessionId;
   name: string;
+  exerciseIndex?: number;
   exercises: { id: string; name: string; muscle: string; color: string; targetSets?: number; repMin?: number; repMax?: number }[];
 };
 
@@ -28,6 +29,11 @@ export type LocalDatabase = {
   raw: IDBDatabase;
   close: () => void;
 };
+
+export function activeWorkoutFrom<T extends Pick<WorkoutSession, "status" | "startedAt" | "createdAt">>(sessions: readonly T[]): T | undefined {
+  return sessions.filter(({ status }) => status === "in_progress" || status === "paused")
+    .sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt))[0];
+}
 
 export class LocalPersistenceError extends Error {
   public constructor(message: string) {
@@ -84,7 +90,7 @@ export async function persistSessionAndOperation(
   database: LocalDatabase,
   session: WorkoutSession,
   operation: SyncOperation,
-  options: { plan?: WorkoutPlanSnapshot; expectedSession?: WorkoutSession | null } = {},
+  options: { plan?: WorkoutPlanSnapshot; expectedSession?: WorkoutSession | null; requireNoActiveWorkout?: boolean } = {},
 ): Promise<void> {
   if (options.plan && options.plan.sessionId !== session.id) throw new LocalPersistenceError("workout plan does not match its session");
   const transaction = database.raw.transaction(
@@ -142,9 +148,25 @@ export async function persistSessionAndOperation(
                 canonicalJson(currentRequest.result ?? null) !== canonicalJson(options.expectedSession)) {
                 throw new LocalPersistenceError("La sesión cambió en otra pestaña. Recargá antes de volver a intentar.");
               }
-              sessions.put(session);
-              outboxStore.add(operation);
-              if (options.plan) transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans).add(options.plan);
+              const persist = () => {
+                sessions.put(session);
+                outboxStore.add(operation);
+                if (options.plan) transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans).add(options.plan);
+              };
+              if (!options.requireNoActiveWorkout) { persist(); return; }
+              // El chequeo y el alta comparten transacción: dos pestañas no pueden iniciar a la vez.
+              const ownerRequest = sessions.index("byOwnerId").getAll(session.ownerId);
+              ownerRequest.onsuccess = () => {
+                try {
+                  if (activeWorkoutFrom(ownerRequest.result as WorkoutSession[])) {
+                    throw new LocalPersistenceError("Ya hay una sesión activa en este dispositivo. Retomala antes de empezar otra.");
+                  }
+                  persist();
+                } catch (error) {
+                  rejectOnce(error);
+                  transaction.abort();
+                }
+              };
             } catch (error) {
               rejectOnce(error);
               transaction.abort();
@@ -169,6 +191,19 @@ export async function getWorkoutPlan(database: LocalDatabase, sessionId: Session
     transactionComplete(transaction),
   ]);
   return plan;
+}
+
+/** Actualiza solo la posición de la sesión, sin tocar sus series ni la cola de sincronización. */
+export async function saveWorkoutPosition(database: LocalDatabase, fallback: WorkoutPlanSnapshot, exerciseIndex: number): Promise<void> {
+  const transaction = database.raw.transaction(LOCAL_STORE_NAMES.workoutPlans, "readwrite");
+  const complete = transactionComplete(transaction);
+  const store = transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans);
+  const request = store.get(fallback.sessionId);
+  request.onsuccess = () => {
+    const plan = (request.result as WorkoutPlanSnapshot | undefined) ?? fallback;
+    store.put({ ...plan, exerciseIndex });
+  };
+  await complete;
 }
 
 export async function getSession(

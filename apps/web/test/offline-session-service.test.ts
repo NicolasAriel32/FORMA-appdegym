@@ -6,6 +6,8 @@ import {
   getOutboxOperation,
   getSession,
   getWorkoutPlan,
+  saveWorkoutPosition,
+  listSessionsByOwner,
   listOutboxOperations,
   openLocalDatabase,
 } from "../src/platform/local-db.js";
@@ -121,4 +123,49 @@ test("removing a set offline deletes it locally and queues the removal in order"
   } finally {
     database.close();
   }
+});
+
+test("dos pestañas no crean dos sesiones activas para la misma cuenta", async () => {
+  const name = `forma-test-${randomUUID()}`;
+  const firstTab = await openLocalDatabase(indexedDB, name);
+  const secondTab = await openLocalDatabase(indexedDB, name);
+  const time = "2026-12-08T10:00:00Z";
+  const ownerId = "user-1" as UserId;
+  const start = { ownerId, clientInstanceId: "test", createdAt: time, startedAt: time };
+  try {
+    const results = await Promise.allSettled([
+      startOfflineWorkoutSession({ ...start, database: firstTab, sessionId: "a" as SessionId, operationId: "start-a" }),
+      startOfflineWorkoutSession({ ...start, database: secondTab, sessionId: "b" as SessionId, operationId: "start-b" }),
+    ]);
+    assert.equal(results.filter((value) => value.status === "fulfilled").length, 1);
+    const active = (await listSessionsByOwner(firstTab, ownerId))[0]!;
+    assert.equal(active.status, "in_progress");
+    assert.equal((await listOutboxOperations(firstTab)).length, 1);
+    await finishOfflineWorkoutSession({ database: firstTab, ownerId, clientInstanceId: "test", sessionId: active.id, operationId: "finish", finishedAt: time });
+    const next = await startOfflineWorkoutSession({ ...start, database: secondTab, sessionId: "c" as SessionId, operationId: "start-c" });
+    assert.equal(next.session.status, "in_progress");
+  } finally { firstTab.close(); secondTab.close(); }
+});
+
+test("saltar y volver conserva la posición tras reabrir, sin tocar series ni sincronización", async () => {
+  const name = `forma-test-${randomUUID()}`;
+  const database = await openLocalDatabase(indexedDB, name);
+  const sessionId = "workout" as SessionId;
+  const ownerId = "user" as UserId;
+  const time = "2026-12-08T10:00:00Z";
+  const plan = { name: "Brazos", exercises: [
+    { id: "press", name: "Press francés", muscle: "Tríceps", color: "orange" },
+    { id: "curl", name: "Curl de bíceps", muscle: "Bíceps", color: "blue" },
+  ] };
+  try {
+    await startOfflineWorkoutSession({ database, sessionId, ownerId, createdAt: time, startedAt: time, operationId: "start", clientInstanceId: "test", plan });
+    await saveWorkoutPosition(database, { ...plan, sessionId }, 1);
+    await saveWorkoutPosition(database, { ...plan, sessionId }, 0);
+  } finally { database.close(); }
+  const reopened = await openLocalDatabase(indexedDB, name);
+  try {
+    assert.deepEqual(await getWorkoutPlan(reopened, sessionId), { ...plan, sessionId, exerciseIndex: 0 });
+    assert.equal((await getSession(reopened, sessionId))?.sets.length, 0);
+    assert.equal((await listOutboxOperations(reopened)).length, 1);
+  } finally { reopened.close(); }
 });

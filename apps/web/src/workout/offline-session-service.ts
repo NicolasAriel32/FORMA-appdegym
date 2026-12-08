@@ -71,7 +71,7 @@ export async function startOfflineWorkoutSession({
     createdAt: startedAt,
   });
 
-  await persistSessionAndOperation(database, session, operation, { expectedSession: null, ...(plan ? { plan: { ...plan, sessionId } } : {}) });
+  await persistSessionAndOperation(database, session, operation, { expectedSession: null, requireNoActiveWorkout: true, ...(plan ? { plan: { ...plan, sessionId } } : {}) });
   return { session, operation };
 }
 

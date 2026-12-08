@@ -90,9 +90,15 @@ export async function persistSessionAndOperation(
   database: LocalDatabase,
   session: WorkoutSession,
   operation: SyncOperation,
-  options: { plan?: WorkoutPlanSnapshot; expectedSession?: WorkoutSession | null; requireNoActiveWorkout?: boolean } = {},
+  options: { plan?: WorkoutPlanSnapshot; expectedSession?: WorkoutSession | null; requireNoActiveWorkout?: boolean; operationsAfter?: readonly SyncOperation[] } = {},
 ): Promise<void> {
   if (options.plan && options.plan.sessionId !== session.id) throw new LocalPersistenceError("workout plan does not match its session");
+  const operations = [operation, ...(options.operationsAfter ?? [])];
+  if (new Set(operations.map(({ operationId }) => operationId)).size !== operations.length ||
+    (options.operationsAfter ?? []).some((next, index) =>
+      next.aggregateId !== operation.aggregateId || next.sequence !== operation.sequence + index + 1)) {
+    throw new LocalPersistenceError("workout operations must be consecutive and unique");
+  }
   const transaction = database.raw.transaction(
     [LOCAL_STORE_NAMES.workoutSessions, LOCAL_STORE_NAMES.outbox, LOCAL_STORE_NAMES.workoutPlans],
     "readwrite",
@@ -150,7 +156,7 @@ export async function persistSessionAndOperation(
               }
               const persist = () => {
                 sessions.put(session);
-                outboxStore.add(operation);
+                for (const pending of operations) outboxStore.add(pending);
                 if (options.plan) transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans).add(options.plan);
               };
               if (!options.requireNoActiveWorkout) { persist(); return; }
@@ -204,6 +210,41 @@ export async function saveWorkoutPosition(database: LocalDatabase, fallback: Wor
     store.put({ ...plan, exerciseIndex });
   };
   await complete;
+}
+
+/** El cambio de plan y la posición se guardan juntos, sin escribir la rutina original. */
+export async function saveWorkoutPlanChange(
+  database: LocalDatabase,
+  expected: WorkoutSession,
+  previous: WorkoutPlanSnapshot["exercises"],
+  next: WorkoutPlanSnapshot,
+): Promise<void> {
+  if (next.sessionId !== expected.id) throw new LocalPersistenceError("La sesión no coincide con el plan.");
+  const transaction = database.raw.transaction([LOCAL_STORE_NAMES.workoutPlans, LOCAL_STORE_NAMES.workoutSessions], "readwrite");
+  const done = transactionComplete(transaction);
+  const plans = transaction.objectStore(LOCAL_STORE_NAMES.workoutPlans);
+  let conflict: LocalPersistenceError | undefined;
+  const request = transaction.objectStore(LOCAL_STORE_NAMES.workoutSessions).get(expected.id);
+  request.onsuccess = () => {
+    const current = request.result as WorkoutSession | undefined;
+    if (!current || current.ownerId !== expected.ownerId || current.status !== expected.status
+      || canonicalJson(current.sets) !== canonicalJson(expected.sets)) {
+      conflict = new LocalPersistenceError("La sesión cambió en otra pestaña. Recargá antes de volver a intentar.");
+      transaction.abort();
+      return;
+    }
+    const planRequest = plans.get(expected.id);
+    planRequest.onsuccess = () => {
+      const plan = planRequest.result as WorkoutPlanSnapshot | undefined;
+      if (plan && canonicalJson(plan.exercises) !== canonicalJson(previous)) {
+        conflict = new LocalPersistenceError("El plan cambió en otra pestaña. Recargá antes de volver a intentar.");
+        transaction.abort();
+        return;
+      }
+      plans.put(next);
+    };
+  };
+  try { await done; } catch (error) { throw conflict ?? error; }
 }
 
 export async function getSession(
@@ -497,11 +538,13 @@ function applySyncChange(
     if (readString(payload.sessionId) !== change.aggregateId || set === undefined) throw new LocalPersistenceError("invalid workout set change");
     const existing = session.sets.find((candidate) => candidate.id === set.id);
     if (existing !== undefined) {
-      if (canonicalJson(existing) !== canonicalJson(set)) throw new LocalPersistenceError("workout set changed after publication");
+      // El contrato de sincronización no incluye el esfuerzo local.
+      const { effort: _effort, ...published } = existing;
+      if (canonicalJson(published) !== canonicalJson(set)) throw new LocalPersistenceError("workout set changed after publication");
       return session;
     }
     if (session.status === "finished_confirmed" || session.status === "discarded_confirmed" || session.status === "recovery_required") throw new LocalPersistenceError("cannot append a set to the local session state");
-    return { ...session, sets: [...session.sets, set] };
+    return { ...session, sets: [...session.sets, set].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)) };
   }
   if (kind === "workout_set_removed") {
     const setId = readString(payload.setId);

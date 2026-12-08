@@ -672,3 +672,10 @@ h1, h2, h3 { text-wrap: balance; }
 .workout-exercise-nav button { padding-inline: .5rem; }
 .workout-exercise-nav button:disabled { opacity: .45; }
 .workout-exercise-nav select { width: 100%; padding-inline: .5rem; color: inherit; background: #171321; border: 1px solid #514462; border-radius: .6rem; font: inherit; font-size: .82rem; text-overflow: ellipsis; }
+
+.workout-session-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
+.workout-session-tools button { min-height: 44px; flex: 1 1 auto; }
+.workout-picker-search { display: grid; gap: .35rem; margin: .75rem 0; }
+.workout-picker-search input { min-height: 44px; width: 100%; border: 1px solid #514462; border-radius: .6rem; padding: .6rem .75rem; background: #171321; color: inherit; font: inherit; }
+.workout-exercise-picker .swap-list button { min-height: 48px; grid-template-columns: 1fr; }
+.workout-exercise-picker .swap-copy small { opacity: .78; }

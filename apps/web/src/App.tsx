@@ -22,6 +22,8 @@ import { describeRole, roleHint, type RoleInfo } from "../../../packages/domain/
 import { alertRestEnded, notificationPermission, primeRestSound, readRestPrefs, requestNotificationPermission, saveRestPrefs, type AlertPermission } from "./restAlert.js";
 import { defaultTargetFor, equipmentFor, equipmentLabel, exerciseLogs, readGym, sanitizeTarget, saveGym } from "./training.js";
 import { ExerciseProgress } from "./ExerciseProgress.js";
+import { MuscleMapView } from "./MuscleMapView.js";
+import { mapZoneFor, type MapExercise } from "./workout/muscle-map.js";
 import { GymSettings } from "./GymSettings.js";
 import { InstallCard } from "./InstallCard.js";
 import { BackupCard } from "./BackupCard.js";
@@ -1342,7 +1344,13 @@ function EffectiveSetsCard({ counts }: { counts: ReturnType<typeof effectiveSets
   </section>;
 }
 
-function ProgressView({ sessions, exerciseNames }: { sessions: (WorkoutSession & { planName?: string })[] | null; exerciseNames: Record<string, string> }): ReactElement {
+function ProgressView({ sessions, exerciseNames: directory }: { sessions: (WorkoutSession & { planName?: string })[] | null; exerciseNames: ExerciseDirectory }): ReactElement {
+  const { names: exerciseNames, zones } = directory;
+  const [mapOpen, setMapOpen] = useState(false);
+  if (mapOpen) return <MuscleMapView sessions={sessions ?? []} exercises={zones} onBack={() => {
+    setMapOpen(false);
+    window.scrollTo({ top: 0 });
+  }} />;
   const demo = sessions === null;
   const finished = sessions?.filter((session) => session.status === "finished_local" || session.status === "finished_confirmed") ?? [];
   const recent = finished.filter((session) => session.finishedAt !== null && Date.now() - Date.parse(session.finishedAt) <= 30 * 24 * 60 * 60 * 1000);
@@ -1352,7 +1360,10 @@ function ProgressView({ sessions, exerciseNames }: { sessions: (WorkoutSession &
   const maxWeeklyVolume = Math.max(...weeklyVolumes, 1);
   const formatKg = (value: number) => new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value);
   const weekCounts = effectiveSetsThisWeek(finished, (exerciseId) => muscleGroupFor({ id: exerciseId, name: exerciseNames[exerciseId] ?? "" }));
-  return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">DATOS DE ENTRENAMIENTO</p><h1>Tu progreso</h1><p className="screen-subtitle">La constancia se ve cuando la medís.</p></div><div className={demo ? "demo-label" : "live-label"}>{demo ? "Datos demo" : "Calculado local"}</div></section><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions)} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <><ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />
+  return <div className="screen-stack"><section className="screen-header-row"><div><p className="eyebrow">DATOS DE ENTRENAMIENTO</p><h1>Tu progreso</h1><p className="screen-subtitle">La constancia se ve cuando la medís.</p></div><div className={demo ? "demo-label" : "live-label"}>{demo ? "Datos demo" : "Calculado local"}</div></section>
+    <button className="muscle-map-launch" type="button" onClick={() => { setMapOpen(true); window.scrollTo({ top: 0 }); }}>
+      <span><strong>Mapa muscular</strong><small>Explorá las series efectivas de cada zona.</small></span><span aria-hidden="true">›</span>
+    </button><LevelCard progression={demo ? progressionFromXp(1180, 3) : computeProgression(sessions)} demo={demo} /><section className="progress-hero-card"><div><span className="card-kicker">VOLUMEN TOTAL · ÚLTIMOS 30 DÍAS</span><strong>{demo ? "48.620" : formatKg(volume)} <small>kg</small></strong><p className="positive-change">{demo ? "↗ 18,4% vs. período anterior" : `${recent.length} sesión${recent.length === 1 ? "" : "es"} finalizada${recent.length === 1 ? "" : "s"}`}</p></div><div className="chart-orb"><span>{demo ? "+18%" : `${finished.length} ses.`}</span></div></section>{demo ? null : <EffectiveSetsCard counts={weekCounts} />}<section className="chart-card"><div className="section-heading compact"><div><p className="eyebrow">EVOLUCIÓN</p><h2>Volumen semanal</h2></div><span className="chart-legend"><i /> kg</span></div><div className="bar-chart" role="img" aria-label="Gráfico de volumen semanal">{weeklyVolumes.map((weeklyVolume, index) => <span className={index === weeklyVolumes.length - 1 ? "is-current" : ""} style={{ height: demo ? `${[38, 52, 46, 70, 64, 88, 76][index]}%` : `${Math.max((weeklyVolume / maxWeeklyVolume) * 100, weeklyVolume > 0 ? 8 : 3)}%` }} key={index} />)}</div><div className="chart-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div></section><div className="metric-grid progress-metrics"><MetricCard label="Mejor marca" value={demo ? "100 kg" : bestSet === null ? "—" : `${formatKg(bestSet.loadKg)} kg`} detail={demo ? "Sentadilla" : bestSet === null ? "Sin series todavía" : `${bestSet.repetitions} repeticiones`} accent="violet" /><MetricCard label="Sesiones" value={demo ? "16" : String(finished.length)} detail={demo ? "este mes" : "finalizadas"} accent="blue" /></div>{demo ? null : <><ExerciseProgress sessions={sessions} exerciseNames={exerciseNames} />
     {finished.length > 0 && <section aria-label="Entrenamientos guardados">
       <div className="section-heading compact"><h2>Entrenamientos guardados</h2></div>
       {[...finished].sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")).slice(0, 5).map((entry) => <div className="quick-start-row" key={entry.id}>
@@ -1407,8 +1418,14 @@ function planLine(exercise: WorkoutExercise | undefined, defaults: (exerciseId: 
   const target = targetOf(exercise, defaults(exercise.id));
   return `${target.sets} × ${target.repMin}–${target.repMax} reps · ${equipmentLabel[equipmentFor(exercise)]}`;
 }
-function exerciseNameMap(exercises: ReadonlyArray<{ id: string; name: string }>): Record<string, string> {
-  return Object.fromEntries([...demoWorkoutExercises, ...exercises].map((exercise) => [exercise.id, exercise.name]));
+type ExerciseDirectory = { names: Record<string, string>; zones: ReadonlyMap<string, MapExercise> };
+
+function exerciseNameMap(exercises: ReadonlyArray<{ id: string; name: string; muscle?: string }>): ExerciseDirectory {
+  const complete = [...demoWorkoutExercises, ...exercises];
+  return {
+    names: Object.fromEntries(complete.map(({ id, name }) => [id, name])),
+    zones: new Map(complete.map((exercise) => [exercise.id, { name: exercise.name, zone: mapZoneFor(exercise) }])),
+  };
 }
 function buildWorkoutExercises(routine: RoutineSummary | null, catalogExercises: ApiExercise[] | null, defaults: (exerciseId: string) => RepTarget = (exerciseId) => defaultTargetFor(null, exerciseId)): WorkoutExercise[] {
   if (routine?.demoPlan) {

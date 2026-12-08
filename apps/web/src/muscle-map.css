@@ -1,0 +1,45 @@
+.muscle-map { --map-panel: #211a2e; --map-line: #4a3c5c; --map-text: #f8f4ff; --map-muted: #d5cce2; --map-lavender: #b499f5; --map-coral: #ff8a69; color: var(--map-text); }
+.muscle-map-launch { display: flex; gap: 1rem; justify-content: space-between; align-items: center; text-align: start; padding: 1.05rem; border: 1px solid #4a3c5c; background: #211a2e; color: inherit; border-radius: 1rem; font: inherit; cursor: pointer; }
+.muscle-map-launch strong, .muscle-map-launch small { display: block; }
+.muscle-map-launch small { margin-top: .28rem; color: #d5cce2; }
+.muscle-map-launch > span:last-child { color: #c5abff; font-size: 1.5rem; }
+.muscle-map h1, .muscle-map h2, .muscle-map p { margin: 0; }
+.muscle-map-header { display: grid; gap: .7rem; justify-items: start; }
+.muscle-map-header .ghost-button { padding-inline: .62rem; min-height: 44px; }
+.muscle-map-header h1 { font-size: clamp(1.8rem, 7vw, 2.5rem); line-height: 1.02; margin-bottom: .25rem; }
+.muscle-map-header p, .muscle-map-detail p, .muscle-map-compare-empty, .muscle-map-footnote, .muscle-map-help p { color: var(--map-muted); font-size: .88rem; line-height: 1.45; }
+.muscle-map-week, .muscle-map-body, .muscle-map-detail, .muscle-map-help { border-radius: 1rem; border: 1px solid var(--map-line); background: var(--map-panel); }
+.muscle-map-week { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; padding: .12rem; }
+.muscle-map-week small { display: block; color: var(--map-muted); font-size: .72rem; margin-top: .1rem; }
+.muscle-map button { font: inherit; }
+.muscle-map-week button, .muscle-map-sides button, .muscle-map-chips button { min-height: 44px; color: inherit; background: none; border: none; border-radius: .65rem; cursor: pointer; }
+.muscle-map-week button { color: var(--map-lavender); font-size: 1.6rem; }
+.muscle-map-week button:disabled { opacity: .4; cursor: default; }
+.muscle-map button:focus-visible, .muscle-map summary:focus-visible { outline: 2px solid var(--map-lavender); outline-offset: 2px; }
+.muscle-map-body { display: grid; justify-items: center; gap: .68rem; padding: .72rem; background: radial-gradient(ellipse at center, #2a2040 0%, #15111f 70%); }
+.muscle-map-sides { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 16rem); background: #29213b; border-radius: .8rem; padding: .2rem; }
+.muscle-map-sides button[aria-pressed="true"] { background: #7356af; font-weight: 700; }
+.muscle-map-figure { width: auto; height: clamp(235px, 70vw, 320px); display: block; overflow: hidden; }
+.muscle-map-hit-area { fill: transparent; cursor: pointer; pointer-events: all; }
+.muscle-map-legend, .muscle-map-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .32rem .6rem; }
+.muscle-map-legend { color: var(--map-muted); font-size: .71rem; }
+.muscle-map-legend span { display: inline-flex; align-items: center; gap: .25rem; }
+.muscle-map-legend i { position: static; width: .55rem; height: .55rem; border-radius: 50%; background: #a395ac; }
+.muscle-map-legend i.has-series { background: #9c7cd2; }
+.muscle-map-legend i.is-selected { background: var(--map-coral); }
+.muscle-map-chips button { border: 1px solid var(--map-line); padding-inline: .55rem; font-size: .82rem; }
+.muscle-map-chips button span { margin-left: .2rem; color: var(--map-lavender); }
+.muscle-map-chips button[aria-pressed="true"] { border-color: var(--map-coral); background: #4c3038; }
+.muscle-map-detail, .muscle-map-help { padding: .8rem; }
+.muscle-map-detail header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; margin-bottom: .55rem; }
+.muscle-map-detail h2 { font-size: .83rem; color: var(--map-coral); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .15rem; }
+.muscle-map-detail header strong { font-size: 1.16rem; }
+.muscle-map-delta { border-radius: 1rem; background: #443665; padding: .25rem .53rem; font-size: .73rem; }
+.muscle-map-rows { list-style: none; padding: 0; margin: 0; }
+.muscle-map-rows li { padding: .55rem 0; display: grid; grid-template-columns: 1fr auto; gap: .52rem; align-items: baseline; border-top: 1px solid var(--map-line); }
+.muscle-map-rows li strong { font-size: .88rem; }
+.muscle-map-rows li small { display: block; margin-top: .23rem; color: var(--map-muted); }
+.muscle-map-rows li > span { font-size: .73rem; white-space: nowrap; color: #eadffe; }
+.muscle-map-compare-empty { display: block; margin-top: .42rem; }
+.muscle-map-help summary { min-height: 32px; cursor: pointer; font-size: .86rem; }
+.muscle-map.screen-stack { gap: .9rem; }

@@ -235,7 +235,16 @@ export function SetLogger({ exerciseId, target, kind, gym, suggestion, oneRepMax
       </li>)}
     </ol>}
 
-    {tip && hasActive && <p className={`sl-tip is-${tip.tone}`} role="status">{tip.text}</p>}
+    {tip && hasActive && <div className={`sl-tip is-${tip.tone}`}><span role="status">{tip.text}</span>
+      {tip.adjustment && (loadValue !== tip.adjustment.loadKg || repsValue !== tip.adjustment.repetitions) &&
+        <button type="button" className="sl-text-button sl-apply-adjustment" disabled={disabled || busy || edit !== null} onClick={() => {
+          const adjustment = tip.adjustment;
+          if (!adjustment) return;
+          setLoad(formatKg(adjustment.loadKg));
+          setReps(String(adjustment.repetitions));
+          setError(null);
+        }}>Usar ajuste en la próxima serie</button>}
+    </div>}
 
     {rest.running && <div className="sl-rest" role="timer" aria-live="off" aria-label="Descanso">
       <div className="sl-rest-bar"><span style={{ width: `${Math.min(100, (rest.seconds / Math.max(rest.total, 1)) * 100)}%` }} /></div>

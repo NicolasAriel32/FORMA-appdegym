@@ -4,7 +4,7 @@ import type { Effort } from "../../../packages/domain/src/overload.js";
 
 export const activeSessionKey = "forma.active-session.v1";
 
-export type StoredExercise = { id: string; name: string; muscle: string; color: string; targetSets?: number; repMin?: number; repMax?: number };
+export type StoredExercise = { id: string; name: string; muscle: string; color: string; targetSets?: number; progressionSets?: number; repMin?: number; repMax?: number };
 export type StoredSet = { id: string; loadKg: number; repetitions: number; effort?: Effort | undefined };
 export type StoredActiveSession = {
   name: string;
@@ -21,7 +21,7 @@ function isExercise(value: unknown): value is StoredExercise {
   const item = value as Record<string, unknown>;
   const optionalInt = (key: string) => item[key] === undefined || (Number.isInteger(item[key]) && (item[key] as number) > 0);
   return typeof item.id === "string" && typeof item.name === "string" && typeof item.muscle === "string" && typeof item.color === "string"
-    && optionalInt("targetSets") && optionalInt("repMin") && optionalInt("repMax");
+    && optionalInt("targetSets") && optionalInt("progressionSets") && optionalInt("repMin") && optionalInt("repMax");
 }
 
 function toSet(value: unknown): StoredSet | null {

@@ -244,17 +244,21 @@ export function suggestNext(history: ReadonlyArray<ExerciseSessionLog>, target: 
   };
 }
 
-export type SetTip = { tone: "up" | "down" | "good"; text: string };
+export type SetTip = { tone: "up" | "down" | "good"; text: string; adjustment?: { loadKg: number; repetitions: number } };
 
 /** Consejo inmediato después de una serie, para la siguiente del mismo ejercicio. */
 export function tipAfterSet(set: PastSet, target: RepTarget, kind: EquipmentKind, gym: GymEquipment): SetTip | null {
   const { repMin, repMax } = sanitizeTarget(target);
   if (set.repetitions > repMax && set.effort === "easy") {
     const next = stepLoad(kind, set.loadKg, 1, gym);
-    if (next > set.loadKg + EPSILON) return { tone: "up", text: `Te sobró: podés pasar a ${loadLabel(kind, next)} en la próxima serie.` };
+    if (next > set.loadKg + EPSILON) return { tone: "up", text: `Te sobró: podés pasar a ${loadLabel(kind, next)} y apuntar a ${repMin} reps.`, adjustment: { loadKg: next, repetitions: repMin } };
   }
   if (set.repetitions < repMin && set.effort === "hard" && set.loadKg > 0) {
-    return { tone: "down", text: `Quedaste debajo de ${repMin}: bajá a ${loadLabel(kind, stepLoad(kind, set.loadKg, -1, gym))} en la próxima serie.` };
+    const next = stepLoad(kind, set.loadKg, -1, gym);
+    if (next < set.loadKg - EPSILON && (next > 0 || kind === "bodyweight" || kind === "plates")) {
+      return { tone: "down", text: `Quedaste debajo de ${repMin} reps y fue al límite: podés bajar a ${loadLabel(kind, next)}.`, adjustment: { loadKg: next, repetitions: repMin } };
+    }
+    return { tone: "down", text: "No hay una carga menor configurada; descansá y ajustá antes de repetir." };
   }
   if (set.repetitions >= repMin && set.repetitions <= repMax && set.effort !== "hard") {
     return { tone: "good", text: `Dentro del rango (${repMin}–${repMax}). Mantené el peso.` };

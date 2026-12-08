@@ -171,3 +171,18 @@ test("los accesorios descansan un 30 % menos", () => {
   assert.deepEqual(restTableFor(defaultRestByEffort, false), defaultRestByEffort);
   assert.equal(restSecondsFor("easy", { easy: 30, ok: 60, hard: 90 }, true), 30, "nunca menos de 30 s");
 });
+
+test("la sugerencia de la próxima serie devuelve un ajuste aplicable sin registrar la serie", () => {
+  const target = { sets: 3, repMin: 8, repMax: 12 };
+  const up = tipAfterSet({ loadKg: 15, repetitions: 13, effort: "easy" }, target, "dumbbell", gym);
+  assert.deepEqual(up?.adjustment, { loadKg: stepLoad("dumbbell", 15, 1, gym), repetitions: 8 });
+  const down = tipAfterSet({ loadKg: 60, repetitions: 6, effort: "hard" }, target, "barbell", gym);
+  assert.deepEqual(down?.adjustment, { loadKg: stepLoad("barbell", 60, -1, gym), repetitions: 8 });
+  assert.equal(tipAfterSet({ loadKg: 15, repetitions: 12, effort: "hard" }, target, "dumbbell", gym)?.adjustment, undefined);
+});
+
+test("no ofrece una mancuerna de cero kilos como si existiera", () => {
+  const target = { sets: 3, repMin: 8, repMax: 12 };
+  const tip = tipAfterSet({ loadKg: 5, repetitions: 6, effort: "hard" }, target, "dumbbell", { ...gym, dumbbellsKg: [5, 10] });
+  assert.equal(tip?.adjustment, undefined);
+});

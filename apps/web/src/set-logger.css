@@ -169,3 +169,5 @@
 .sl-edit-fields input { min-width: 0; width: 100%; min-height: 44px; padding-inline: 8px; color: #fff; background: #171321; border: 1px solid #514462; border-radius: 10px; font: inherit; font-size: 1rem; }
 .sl-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; }
 .sl-edit-actions button { min-height: 44px; }
+
+.sl-apply-adjustment { display: block; min-height: 44px; margin-top: .15rem; }

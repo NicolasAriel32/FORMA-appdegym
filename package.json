@@ -9,6 +9,8 @@
     "start:api": "node dist/apps/api/src/main.js",
     "dev:web": "vite --config apps/web/vite.config.ts",
     "preview:web": "vite preview --config apps/web/vite.config.ts",
+    "worker:nutrition:build": "node tools/nutrition/build-worker.mjs",
+    "test:nutrition:worker": "node --test apps/nutrition-ai-worker/test/*.test.mjs packages/domain/test/nutrition-engine.test.mjs",
     "test": "npm run build && node --test dist/apps/api/test/*.test.js dist/apps/web/test/*.test.js dist/packages/domain/test/*.test.js dist/packages/sync/test/*.test.js"
   },
   "devDependencies": {

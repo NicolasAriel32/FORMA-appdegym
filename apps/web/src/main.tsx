@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.js";
 import "./styles.css";
@@ -22,8 +22,11 @@ window.addEventListener("beforeinstallprompt", (event) => {
 // Pide al navegador que no borre los datos de FORMA cuando le falta espacio.
 void navigator.storage?.persist?.().catch(() => false);
 
+const showReviewQa = FORMA_NUTRITION_REVIEW_QA && window.location.pathname === "/qa/nutricion";
+const ReviewQa = showReviewQa ? lazy(() => import("./nutrition/NutritionReviewQa.js")) : null;
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {ReviewQa ? <Suspense fallback={<p role="status">Cargando Nutrición…</p>}><ReviewQa /></Suspense> : <App />}
   </StrictMode>,
 );

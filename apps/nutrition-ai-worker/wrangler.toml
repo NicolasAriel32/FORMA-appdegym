@@ -1,0 +1,16 @@
+# Para desplegar por consola (opcional): npx wrangler deploy --config apps/nutrition-ai-worker/wrangler.toml
+# Antes corré npm run worker:nutrition:build. El despliegue desde el panel de Cloudflare está en docs/nutricion-ia/integracion-gratuita.md.
+name = "forma-nutricion-ia"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+NUTRITION_AI_ENABLED = "false"
+SUPABASE_URL = "https://tdujzupsvzxrrbnhmtoj.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_FiiVJNfTfz9jGVxCOrQvxA_l6NISCC2"
+# Completá con el dominio donde está publicada la app (sin barra al final), separado por comas.
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4173"

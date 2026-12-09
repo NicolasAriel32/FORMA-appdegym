@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 import "./set-logger.css";
 import { Icon } from "./Icon.js";
+import { readExerciseInput, writeExerciseInput } from "./workout/in-progress-input.js";
 import { isEffectiveSet, percentOfMax, trainingZones, zoneForRange } from "../../../packages/domain/src/training-zones.js";
 import { formatRest, METERS_STEP, restSecondsFor, stepLoad, tipAfterSet, type Effort, type RestByEffort, type EquipmentKind, type GymEquipment, type RepTarget, type SetUnit, type Suggestion } from "../../../packages/domain/src/overload.js";
 
@@ -17,6 +18,7 @@ export type RestState = {
 };
 
 type Props = {
+  inputScope: string | null;
   exerciseId: string;
   target: RepTarget;
   kind: EquipmentKind;
@@ -82,12 +84,27 @@ function setLabel(kind: EquipmentKind, loadKg: number, repetitions: number, unit
 }
 
 /** Montalo con key={exerciseId}: cada ejercicio arranca con su propia planilla. */
-export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, suggestion, oneRepMax = null, sets, disabled, rest, restByEffort, onComplete, onRemove, onEdit, next }: Props): ReactElement {
-  const [extraRows, setExtraRows] = useState(0);
+export function SetLogger({ inputScope, exerciseId, target, kind, unit = "reps", gym, suggestion, oneRepMax = null, sets, disabled, rest, restByEffort, onComplete, onRemove, onEdit, next }: Props): ReactElement {
   const last = sets.at(-1);
   const startLoad = suggestion.loadKg ?? (kind === "bodyweight" ? 0 : null);
-  const [load, setLoad] = useState(last ? formatKg(last.loadKg) : startLoad === null ? "" : formatKg(startLoad));
-  const [reps, setReps] = useState(last ? String(last.repetitions) : String(suggestion.reps));
+  const [restored] = useState(() => readExerciseInput(inputScope, exerciseId, last?.id ?? null, sets.length));
+  const [extraRows, setExtraRows] = useState(restored.extraRows);
+  const [load, setLoad] = useState(restored.draft?.load ?? (last ? formatKg(last.loadKg) : startLoad === null ? "" : formatKg(startLoad)));
+  const [reps, setReps] = useState(restored.draft?.reps ?? (last ? String(last.repetitions) : String(suggestion.reps)));
+  const [isDraft, setIsDraft] = useState(restored.draft !== null);
+
+  function persistDraft(nextLoad: string, nextReps: string, nextExtra = extraRows): void {
+    setLoad(nextLoad);
+    setReps(nextReps);
+    setIsDraft(true);
+    writeExerciseInput(inputScope, exerciseId, { extraRows: nextExtra,
+      draft: { load: nextLoad, reps: nextReps, after: last?.id ?? null, count: sets.length } });
+  }
+
+  function clearDraft(nextExtra = extraRows): void {
+    setIsDraft(false);
+    writeExerciseInput(inputScope, exerciseId, { extraRows: nextExtra, draft: null });
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
@@ -120,7 +137,7 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
   const tone = suggestion.kind === "increase" ? "up" : suggestion.kind === "decrease" || suggestion.kind === "deload" ? "down" : suggestion.kind === "first" ? "first" : "hold";
 
   function changeLoad(direction: 1 | -1): void {
-    setLoad(formatKg(stepLoad(kind, loadValue ?? 0, direction, gym)));
+    persistDraft(formatKg(stepLoad(kind, loadValue ?? 0, direction, gym)), reps);
     setError(null);
   }
 
@@ -129,7 +146,7 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
     const next = meters
       ? Math.max(METERS_STEP, (direction === 1 ? Math.floor((repsValue ?? 0) / METERS_STEP) + 1 : Math.ceil((repsValue ?? 0) / METERS_STEP) - 1) * METERS_STEP)
       : Math.max(1, (repsValue ?? 0) + direction);
-    setReps(String(next));
+    persistDraft(load, String(next));
     setError(null);
   }
 
@@ -143,6 +160,7 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
     setError(null);
     try {
       if (await onComplete(loadValue, repsValue, effort)) {
+        clearDraft();
         vibrate(15);
         setJustSaved(`${sets.length}`);
       }
@@ -156,10 +174,16 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
     setBusy(true);
     try {
       if (await onRemove(set.id)) {
-        if (index === sets.length - 1) {
-          setLoad(formatKg(set.loadKg));
-          setReps(String(set.repetitions));
-        }
+        const previous = sets.filter((entry) => entry.id !== set.id).at(-1);
+        if (isDraft || index === sets.length - 1) {
+          const nextLoad = isDraft ? load : formatKg(set.loadKg);
+          const nextReps = isDraft ? reps : String(set.repetitions);
+          setLoad(nextLoad);
+          setReps(nextReps);
+          setIsDraft(true);
+          writeExerciseInput(inputScope, exerciseId, { extraRows,
+            draft: { load: nextLoad, reps: nextReps, after: previous?.id ?? null, count: sets.length - 1 } });
+        } else clearDraft();
         setJustSaved(null);
       }
     } finally {
@@ -190,7 +214,7 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
         return;
       }
       // Si la próxima serie conservaba los valores de esta, precargá los corregidos.
-      if (index === sets.length - 1) {
+      if (index === sets.length - 1 && !isDraft) {
         if (loadValue === set.loadKg) setLoad(formatKg(weight));
         if (repsValue === set.repetitions) setReps(String(repetitions));
       }
@@ -204,8 +228,14 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
     }
   }
 
+  function changePlannedRows(value: number): void {
+    setExtraRows(value);
+    if (isDraft) persistDraft(load, reps, value);
+    else writeExerciseInput(inputScope, exerciseId, { extraRows: value, draft: null });
+  }
+
   function removePlannedRow(): void {
-    setExtraRows((current) => Math.max(current - 1, sets.length - target.sets));
+    changePlannedRows(Math.max(extraRows - 1, sets.length - target.sets));
   }
 
   return <section className={`sl${rest.running ? " has-rest" : ""}`} aria-label="Registro de series">
@@ -269,32 +299,33 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
     {hasActive ? <div className="sl-active">
       <div className="sl-active-head">
         <h3>Serie {activeNumber}</h3>
-        <button type="button" className="sl-text-button" onClick={removePlannedRow} disabled={planned <= 1 && sets.length === 0}>Quitar serie</button>
+        <button type="button" className="sl-text-button" onClick={removePlannedRow} disabled={busy || disabled || (planned <= 1 && sets.length === 0)}>Quitar serie</button>
       </div>
       {ghost && <div className="sl-ghost">
         <span>La vez pasada: <strong>{setLabel(kind, ghost.loadKg, ghost.repetitions, unit)}</strong></span>
-        {(suggestion.kind === "add_reps" || suggestion.kind === "consolidate") && <button type="button" onClick={() => { setLoad(formatKg(ghost.loadKg)); setReps(String(ghost.repetitions)); setError(null); }}>Usar</button>}
+        {(suggestion.kind === "add_reps" || suggestion.kind === "consolidate") && <button type="button" onClick={() => { persistDraft(formatKg(ghost.loadKg), String(ghost.repetitions)); setError(null); }}>Usar</button>}
       </div>}
       <div className="sl-steppers">
         <div className="sl-stepper">
           <label htmlFor={`sl-load-${exerciseId}`}>{loadLabels[kind]}</label>
           <div className="sl-stepper-row">
-            <button type="button" onClick={() => changeLoad(-1)} aria-label="Peso anterior disponible"><Icon name="minus" size={18} /></button>
-            <input id={`sl-load-${exerciseId}`} className={load.length >= 3 ? "is-long" : undefined} value={load} onChange={(event) => { setLoad(event.target.value); setError(null); }} inputMode="decimal" placeholder="0" autoComplete="off" />
-            <button type="button" onClick={() => changeLoad(1)} aria-label="Siguiente peso disponible"><Icon name="plus" size={18} /></button>
+            <button type="button" disabled={busy || disabled} onClick={() => changeLoad(-1)} aria-label="Peso anterior disponible"><Icon name="minus" size={18} /></button>
+            <input id={`sl-load-${exerciseId}`} className={load.length >= 3 ? "is-long" : undefined} value={load} disabled={busy || disabled} onChange={(event) => { persistDraft(event.target.value, reps); setError(null); }} inputMode="decimal" placeholder="0" autoComplete="off" />
+            <button type="button" disabled={busy || disabled} onClick={() => changeLoad(1)} aria-label="Siguiente peso disponible"><Icon name="plus" size={18} /></button>
           </div>
           {plates !== null && <small className="sl-stepper-hint">≈ {formatKg(Math.round(plates * 10) / 10)} placas de {formatKg(gym.machinePlateKg)}</small>}
         </div>
         <div className="sl-stepper">
           <label htmlFor={`sl-reps-${exerciseId}`}>{amountName}</label>
           <div className="sl-stepper-row">
-            <button type="button" onClick={() => stepReps(-1)} aria-label={meters ? `Restar ${METERS_STEP} metros` : "Restar una repetición"}><Icon name="minus" size={18} /></button>
-            <input id={`sl-reps-${exerciseId}`} value={reps} onChange={(event) => { setReps(event.target.value); setError(null); }} inputMode="numeric" placeholder="0" autoComplete="off" />
-            <button type="button" onClick={() => stepReps(1)} aria-label={meters ? `Sumar ${METERS_STEP} metros` : "Sumar una repetición"}><Icon name="plus" size={18} /></button>
+            <button type="button" disabled={busy || disabled} onClick={() => stepReps(-1)} aria-label={meters ? `Restar ${METERS_STEP} metros` : "Restar una repetición"}><Icon name="minus" size={18} /></button>
+            <input id={`sl-reps-${exerciseId}`} value={reps} disabled={busy || disabled} onChange={(event) => { persistDraft(load, event.target.value); setError(null); }} inputMode="numeric" placeholder="0" autoComplete="off" />
+            <button type="button" disabled={busy || disabled} onClick={() => stepReps(1)} aria-label={meters ? `Sumar ${METERS_STEP} metros` : "Sumar una repetición"}><Icon name="plus" size={18} /></button>
           </div>
           <small className="sl-stepper-hint">Rango {target.repMin}–{target.repMax}{meters ? " m" : ""}</small>
         </div>
       </div>
+      {isDraft && <small className="sl-stepper-hint">Borrador · Marcá el esfuerzo para registrar la serie.</small>}
       {error && <p className="sl-error" role="alert">{error}</p>}
       <fieldset className="sl-effort" disabled={busy || disabled || edit !== null}>
         <legend>{busy ? "Guardando…" : `¿Cómo salió la serie ${activeNumber}? Tocá para guardarla`}</legend>
@@ -310,7 +341,7 @@ export function SetLogger({ exerciseId, target, kind, unit = "reps", gym, sugges
 
     <div className="sl-more">
       <span>{upcoming > 0 ? <>Después: {upcoming === 1 ? "1 serie más" : `${upcoming} series más`} · {preview.replace("Objetivo: ", "")}</> : hasActive ? "Es la última serie planeada" : "Podés sumar otra si querés"}</span>
-      <button type="button" className="sl-text-button" onClick={() => setExtraRows((current) => current + 1)} disabled={disabled}><Icon name="plus" size={14} /> Serie</button>
+      <button type="button" className="sl-text-button" onClick={() => changePlannedRows(extraRows + 1)} disabled={busy || disabled}><Icon name="plus" size={14} /> Serie</button>
     </div>
   </section>;
 }

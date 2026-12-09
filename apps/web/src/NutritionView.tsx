@@ -1,11 +1,21 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import "./nutrition.css";
 import { nutritionKey } from "./cloudSync.js";
+import type { PhotoEntry } from "./nutrition/FoodPhotoAnalyzer.js";
+const FoodPhotoAnalyzer = lazy(() => import("./nutrition/FoodPhotoAnalyzer.js").then((module) => ({ default: module.FoodPhotoAnalyzer })));
 import { BodyProfileError, estimateMacroTargets, type ActivityLevel, type BodyGoal, type BodyProfile, type BiologicalSex } from "../../../packages/domain/src/nutrition-targets.js";
+function configuredPhotoOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && url.pathname === "/" ? url.origin : null;
+  } catch { return null; }
+}
+const validPhotoUrl = configuredPhotoOrigin(import.meta.env.VITE_NUTRITION_AI_URL);
 
 type Goals = { calories: number; protein: number; carbs: number; fats: number };
-type FoodEntry = { id: string; name: string; meal: string; protein: number; carbs: number; fats: number; date: string };
+type FoodEntry = { id: string; name: string; meal: string; protein: number; carbs: number; fats: number; date: string; kcal?: number };
 type NutritionData = { goals: Goals; entries: FoodEntry[]; goalsConfigured: boolean; profile?: BodyProfile };
 
 const defaultGoals: Goals = { calories: 2230, protein: 160, carbs: 240, fats: 70 };
@@ -57,16 +67,29 @@ function isBodyProfile(value: unknown): value is BodyProfile {
   try { estimateMacroTargets(candidate); return true; } catch { return false; }
 }
 
+function foodCalories(entry: FoodEntry): number {
+  return typeof entry.kcal === "number" && Number.isFinite(entry.kcal) && entry.kcal >= 0
+    ? entry.kcal : entry.protein * 4 + entry.carbs * 4 + entry.fats * 9;
+}
+
+function mealNow(): string {
+  const hour = new Date().getHours();
+  return hour < 11 ? "Desayuno" : hour < 15 ? "Almuerzo" : hour < 19 ? "Merienda" : "Cena";
+}
+
 function numberFrom(form: FormData, key: string): number {
   const value = Number(form.get(key));
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
 /** Una sola clave por teléfono (antes dependía de la identidad del API); con cuenta se guarda también en la nube. */
-export function NutritionView({ onBack }: { onBack: () => void }): ReactElement {
+export function NutritionView({ onBack, onSaved, accessToken, accountId, online }: { onBack: () => void; onSaved: () => void; accessToken: string | null; accountId: string | null; online: boolean }): ReactElement {
   const storageKey = nutritionKey;
   const [data, setData] = useState<NutritionData>(() => readNutritionData(storageKey));
-  const [editor, setEditor] = useState<"food" | "goals" | "calculator" | null>(null);
+  const [editor, setEditor] = useState<"food" | "photo" | "goals" | "calculator" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (editor !== null && !dialog.current?.open) dialog.current?.showModal(); }, [editor]);
+  function closeEditor(): void { dialog.current?.close(); setEditor(null); }
   const [message, setMessage] = useState<string | null>(null);
   const day = todayKey();
   const todaysEntries = useMemo(() => data.entries.filter((entry) => entry.date === day), [data.entries, day]);
@@ -75,18 +98,21 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
     carbs: result.carbs + entry.carbs,
     fats: result.fats + entry.fats,
   }), { protein: 0, carbs: 0, fats: 0 }), [todaysEntries]);
-  const calories = Math.round(totals.protein * 4 + totals.carbs * 4 + totals.fats * 9);
+  const calories = Math.round(todaysEntries.reduce((sum, entry) => sum + foodCalories(entry), 0));
   const caloriePercent = data.goals.calories > 0 ? Math.min(100, Math.round(calories / data.goals.calories * 100)) : 0;
   const dateLabel = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const grouped = meals.map((meal) => ({ meal, entries: todaysEntries.filter((entry) => entry.meal === meal) }));
 
-  function save(next: NutritionData): void {
+  function save(next: NutritionData): boolean {
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
       setData(next);
       setMessage(null);
+      onSaved();
+      return true;
     } catch {
       setMessage("No se pudo guardar en este dispositivo. Liberá espacio e intentá de nuevo.");
+      return false;
     }
   }
 
@@ -104,8 +130,7 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
       fats: numberFrom(form, "fats"),
       date: day,
     };
-    save({ ...data, entries: [entry, ...data.entries].slice(0, 500) });
-    if (localStorage.getItem(storageKey) !== null) setEditor(null);
+    if (save({ ...data, entries: [entry, ...data.entries].slice(0, 500) })) closeEditor();
   }
 
   function saveGoals(event: FormEvent<HTMLFormElement>): void {
@@ -117,8 +142,7 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
       carbs: numberFrom(form, "carbs"),
       fats: numberFrom(form, "fats"),
     };
-    save({ ...data, goals, goalsConfigured: true });
-    if (localStorage.getItem(storageKey) !== null) setEditor(null);
+    if (save({ ...data, goals, goalsConfigured: true })) closeEditor();
   }
 
   function saveCalculatedGoals(event: FormEvent<HTMLFormElement>): void {
@@ -134,12 +158,18 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
     };
     try {
       const targets = estimateMacroTargets(profile);
-      save({ ...data, profile, goalsConfigured: true, goals: { calories: targets.calories, protein: targets.protein, carbs: targets.carbs, fats: targets.fats } });
-      if (localStorage.getItem(storageKey) !== null) setEditor(null);
+      if (save({ ...data, profile, goalsConfigured: true, goals: { calories: targets.calories, protein: targets.protein, carbs: targets.carbs, fats: targets.fats } })) closeEditor();
     } catch (error) {
       setMessage(error instanceof BodyProfileError ? error.message : "No se pudo calcular. Revisá los datos e intentá de nuevo.");
     }
   }
+
+  function savePhotoEntries(entries: PhotoEntry[]): void {
+    if (entries.length === 0) return;
+    const added = entries.map((entry) => ({ ...entry, id: crypto.randomUUID(), date: todayKey() }));
+    if (save({ ...data, entries: [...added, ...data.entries].slice(0, 500) })) closeEditor();
+  }
+  function openEditor(kind: typeof editor): void { setMessage(null); setEditor(kind); }
 
   const profile = data.profile;
   return <div className="screen-stack nutrition-screen">
@@ -148,8 +178,13 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
       <button className="nutrition-back" type="button" onClick={onBack} aria-label="Volver al inicio">←</button>
     </header>
 
+    <div className="nutrition-log-actions" aria-label="Registrar comida">
+      {validPhotoUrl && <button type="button" className="primary-button" onClick={() => openEditor("photo")}>Registrar con foto</button>}
+      <button type="button" className={validPhotoUrl ? "secondary-button" : "primary-button"} onClick={() => openEditor("food")}>Cargar a mano</button>
+    </div>
+
     <section className="nutrition-hero">
-      <div className="nutrition-hero-copy"><p className="nutrition-kicker">ENERGÍA DE HOY</p><strong>{calories.toLocaleString("es-AR")}</strong><span>kcal estimadas</span><small>calculadas desde los macros registrados</small></div>
+      <div className="nutrition-hero-copy"><p className="nutrition-kicker">ENERGÍA DE HOY</p><strong>{calories.toLocaleString("es-AR")}</strong><span>kcal estimadas</span><small>según los alimentos registrados</small></div>
       <div className="nutrition-ring" style={{ background: "conic-gradient(#c2b5ff " + caloriePercent + "%, rgba(255,255,255,.09) 0)" }} role="img" aria-label={calories + " de " + data.goals.calories + " kilocalorías registradas"}>
         <div><strong>{Math.max(0, data.goals.calories - calories).toLocaleString("es-AR")}</strong><span>kcal restantes</span></div>
       </div>
@@ -168,24 +203,26 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
     </section>
 
     <section className="nutrition-food-section">
-      <div className="section-heading"><div><p className="eyebrow">REGISTRO DIARIO</p><h2>Comidas y alimentos</h2></div><button className="nutrition-add" type="button" onClick={() => setEditor("food")}><span>＋</span> Agregar</button></div>
+      <div className="section-heading"><div><p className="eyebrow">REGISTRO DIARIO</p><h2>Comidas y alimentos</h2></div><button className="nutrition-add" type="button" onClick={() => openEditor("food")}><span>＋</span> Agregar</button></div>
       {message && editor === null ? <p className="form-error" role="alert">{message}</p> : null}
       <div className="nutrition-meal-list">{grouped.map(({ meal, entries }) => <section className="nutrition-meal" key={meal}>
         <div className="nutrition-meal-heading"><h3>{meal}</h3><span>{entries.length === 0 ? "Sin registros" : entries.length + (entries.length === 1 ? " alimento" : " alimentos")}</span></div>
         {entries.map((entry) => <article className="nutrition-food-entry" key={entry.id}>
           <div><strong>{entry.name}</strong><small>P {entry.protein} g · C {entry.carbs} g · G {entry.fats} g</small></div>
-          <span>{Math.round(entry.protein * 4 + entry.carbs * 4 + entry.fats * 9)} kcal</span>
+          <span>{Math.round(foodCalories(entry))} kcal</span>
         </article>)}
       </section>)}</div>
     </section>
 
-    <p className="nutrition-footnote">Los datos se guardan en este navegador. Las calorías son una estimación calculada con 4 kcal/g para proteína y carbohidratos, y 9 kcal/g para grasas.</p>
+    <p className="nutrition-footnote">Las calorías son estimadas: se calculan a partir de los macros que cargás o del catálogo de alimentos.</p>
 
-    {editor !== null ? <div className="nutrition-modal-layer" role="presentation" onClick={() => setEditor(null)}>
-      <section className="nutrition-editor" role="dialog" aria-modal="true" aria-labelledby="nutrition-editor-title" onClick={(event) => event.stopPropagation()}>
-        <div className="drawer-header"><div><p className="eyebrow">{editor === "food" ? "REGISTRO DEL DÍA" : editor === "calculator" ? "ESTIMACIÓN PERSONAL" : "CONFIGURACIÓN PERSONAL"}</p><h2 id="nutrition-editor-title">{editor === "food" ? "Agregar alimento" : editor === "calculator" ? "Calcular tus metas" : "Tus metas diarias"}</h2></div><button className="close-button" type="button" onClick={() => setEditor(null)} aria-label="Cerrar">×</button></div>
+    {editor !== null ? <dialog className="nutrition-native-dialog" ref={dialog} aria-labelledby="nutrition-editor-title" onCancel={(event) => { event.preventDefault(); closeEditor(); }}>
+      <section className="nutrition-editor">
+        <div className="drawer-header"><div><p className="eyebrow">{editor === "food" || editor === "photo" ? "REGISTRO DEL DÍA" : editor === "calculator" ? "ESTIMACIÓN PERSONAL" : "CONFIGURACIÓN PERSONAL"}</p><h2 id="nutrition-editor-title">{editor === "photo" ? "Registrar con foto" : editor === "food" ? "Agregar alimento" : editor === "calculator" ? "Calcular tus metas" : "Tus metas diarias"}</h2></div><button className="close-button" type="button" onClick={closeEditor} aria-label="Cerrar">×</button></div>
         {message ? <p className="form-error" role="alert">{message}</p> : null}
-        {editor === "calculator" ? <form className="nutrition-form" onSubmit={saveCalculatedGoals} noValidate>
+        {editor === "photo" && validPhotoUrl ? <Suspense fallback={<p role="status">Preparando la cámara…</p>}>
+          <FoodPhotoAnalyzer key={accountId ?? "guest"} aiUrl={validPhotoUrl} accessToken={accessToken} online={online} meals={meals} onSave={savePhotoEntries} onManual={() => openEditor("food")} />
+        </Suspense> : editor === "calculator" ? <form className="nutrition-form" onSubmit={saveCalculatedGoals} noValidate>
           <p className="nutrition-form-hint">Usamos la fórmula Mifflin-St Jeor para estimar tu gasto diario y repartir proteína, grasas y carbohidratos. Es un punto de partida: después podés editar cada valor.</p>
           <fieldset className="nutrition-choice"><legend>Objetivo</legend>{goalOptions.map((option) => <label key={option.value}><input type="radio" name="goal" value={option.value} defaultChecked={(profile?.goal ?? "maintain") === option.value} /><span>{option.label}</span></label>)}</fieldset>
           <fieldset className="nutrition-choice"><legend>Sexo (para la fórmula)</legend><label><input type="radio" name="sex" value="male" defaultChecked={(profile?.sex ?? "male") === "male"} /><span>Masculino</span></label><label><input type="radio" name="sex" value="female" defaultChecked={profile?.sex === "female"} /><span>Femenino</span></label></fieldset>
@@ -195,7 +232,7 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
           <button className="primary-button full-button" type="submit">Calcular y guardar metas</button>
         </form> : editor === "food" ? <form className="nutrition-form" onSubmit={saveFood}>
           <label>Alimento o comida<input name="name" required maxLength={100} placeholder="Ej. Yogur con avena…" autoComplete="off" /></label>
-          <label>Momento del día<select name="meal" defaultValue={meals[0]}>{meals.map((meal) => <option key={meal}>{meal}</option>)}</select></label>
+          <label>Momento del día<select name="meal" defaultValue={mealNow()}>{meals.map((meal) => <option key={meal}>{meal}</option>)}</select></label>
           <p className="nutrition-form-label">Macronutrientes por porción</p>
           <div className="nutrition-form-grid"><label>Proteína (g)<input name="protein" type="number" inputMode="decimal" min="0" step="0.1" defaultValue="0" /></label><label>Carbohidratos (g)<input name="carbs" type="number" inputMode="decimal" min="0" step="0.1" defaultValue="0" /></label><label>Grasas (g)<input name="fats" type="number" inputMode="decimal" min="0" step="0.1" defaultValue="0" /></label></div>
           <p className="nutrition-form-hint">Ingresá los valores de la etiqueta o de tu fuente de información.</p>
@@ -206,7 +243,7 @@ export function NutritionView({ onBack }: { onBack: () => void }): ReactElement 
           <button className="primary-button full-button" type="submit">Guardar objetivos</button>
         </form>}
       </section>
-    </div> : null}
+    </dialog> : null}
   </div>;
 }
 

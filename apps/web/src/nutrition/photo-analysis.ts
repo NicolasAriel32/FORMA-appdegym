@@ -1,17 +1,10 @@
 // Análisis de comida por foto: llamada al Worker y cálculo de macros con el catálogo.
-// La IA solo devuelve qué alimentos ve y cuántos gramos estima; los números salen del catálogo.
+// La IA devuelve nombres; la persona verifica qué alimentos y cantidades se registran.
 
 export type Per100g = { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
 export type CatalogFood = { id: string; name: string; per100g: Per100g; measures: Array<{ label: string; grams: number }> };
-export type VisionItem = { food_id: string; grams: number; min: number; max: number };
-export type PhotoAnalysis = {
-  status: "ok" | "no_food" | "blurry" | "uncertain";
-  items: VisionItem[];
-  questions: Array<{ kind: string; text: string }>;
-  unknown_foods: string[];
-  restantes: number | null;
-};
-export type DetectedFood = { id: string; name: string; grams: number; min: number; max: number; per100g: Per100g };
+export type FoodSuggestion = { name: string; uncertain: boolean };
+export type PhotoAnalysis = { foods: FoodSuggestion[]; restantes: number | null };
 export type Macros = { kcal: number; protein: number; carbs: number; fats: number };
 
 export class PhotoAnalysisError extends Error {
@@ -55,14 +48,6 @@ export function sumMacros(items: Macros[]): Macros {
   return items.reduce((total, item) => ({ kcal: total.kcal + item.kcal, protein: round1(total.protein + item.protein), carbs: round1(total.carbs + item.carbs), fats: round1(total.fats + item.fats) }), { kcal: 0, protein: 0, carbs: 0, fats: 0 });
 }
 
-/** Une la respuesta de la IA con el catálogo. Ignora IDs que la app no conoce. */
-export function toDetectedFoods(result: Pick<PhotoAnalysis, "items">, catalog: CatalogFood[]): DetectedFood[] {
-  return result.items.flatMap((item) => {
-    const food = catalog.find((candidate) => candidate.id === item.food_id);
-    return food ? [{ id: food.id, name: food.name, grams: Math.round(item.grams), min: item.min, max: item.max, per100g: food.per100g }] : [];
-  });
-}
-
 /** Momento del día según la hora, para elegir la comida por defecto. */
 export function mealForHour(hour: number): string {
   if (hour < 11) return "Desayuno";
@@ -97,6 +82,11 @@ export async function analyzeFoodPhoto({ url, token, photo, signal, fetcher = fe
     clearTimeout(timeout);
     signal?.removeEventListener("abort", cancel);
   }
-  if (!response.ok || body === null || !(["ok", "uncertain", "blurry", "no_food"] as unknown[]).includes(body.status) || !Array.isArray(body.items) || !Array.isArray(body.questions) || !Array.isArray(body.unknown_foods)) throw new PhotoAnalysisError(body?.error ?? "desconocido");
-  return body;
+  if (!response.ok) throw new PhotoAnalysisError(typeof body?.error === "string" && Object.hasOwn(messages, body.error) ? body.error : "desconocido");
+  if (!body || !Array.isArray(body.foods) || body.foods.length > 5 ||
+    body.foods.some((food) => !food || typeof food.name !== "string" || food.name.trim().length < 1 ||
+      food.name.length > 80 || typeof food.uncertain !== "boolean")) throw new PhotoAnalysisError("respuesta_invalida");
+  const restantes = body.restantes;
+  return { foods: body.foods.map(({ name, uncertain }) => ({ name, uncertain })),
+    restantes: typeof restantes === "number" && Number.isInteger(restantes) && restantes >= 0 ? restantes : null };
 }

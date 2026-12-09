@@ -2,9 +2,8 @@
 //
 // Recibe una foto JPEG desde la app (ya achicada a 1024 px y sin metadatos), comprueba que la
 // persona haya iniciado sesión en FORMA, descuenta una foto de su cupo diario en Supabase,
-// le pide al modelo de visión que reconozca los alimentos del catálogo y devuelve solo una
-// respuesta validada: IDs del catálogo con gramos. Las calorías y los macros los calcula la
-// app con los valores del catálogo, nunca el modelo.
+// le pide al modelo solo nombres de alimentos visibles y devuelve sugerencias validadas.
+// La persona confirma alimentos y porciones; la app calcula nutrientes desde el catálogo.
 //
 // La foto no se guarda en ningún lado.
 //
@@ -13,8 +12,7 @@
 //   ALLOWED_ORIGINS                          dominios de la app separados por coma
 //   NUTRITION_AI_ENABLED                     "true" para encenderlo
 // Binding (Settings → Bindings): Workers AI con el nombre AI.
-import { buildVisionMessages, parseVisionResult } from "../../../packages/domain/src/nutrition-engine.mjs";
-import { CATALOG } from "./catalog.mjs";
+import { FOOD_NAMES_PROMPT, parseFoodNames } from "../../../packages/domain/src/food-photo-recognition.mjs";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const MAX_BYTES = 2_500_000;
@@ -44,7 +42,7 @@ export default {
     if (!user || (user.status !== 401 && user.status !== 403 && !user.ok)) return reply(503, { error: "falta_configurar_supabase" });
     if (!user.ok) return reply(401, { error: "sin_sesion" });
 
-    // 2. Foto: JPEG entre 512 y 1600 px del lado mayor.
+    // 2. Foto: JPEG entre 512 y 1024 px del lado mayor.
     if (!/^image\/jpeg/.test(request.headers.get("Content-Type") ?? "")) return reply(415, { error: "formato" });
     const bytes = await readLimited(request).catch(() => null);
     if (!bytes || bytes.length === 0) return reply(413, { error: "tamano_archivo" });
@@ -62,14 +60,17 @@ export default {
       if (/global_quota_exhausted/.test(detail)) return reply(429, { error: "cupo_global" });
       return reply(503, { error: "falta_configurar_supabase" });
     }
-    const remaining = Number(await reserve.json());
+    const restantes = await reserve.json().catch(() => null);
+    if (typeof restantes !== "number" || !Number.isInteger(restantes) || restantes < 0) {
+      return reply(503, { error: "falta_configurar_supabase" });
+    }
 
     // Una foto consume como máximo una inferencia: nunca reintentar ni usar otro proveedor.
     const input = {
-      prompt: buildVisionMessages(CATALOG).map(({ content }) => content).join("\n\n"),
+      prompt: FOOD_NAMES_PROMPT,
       image: `data:image/jpeg;base64,${toBase64(bytes)}`,
-      max_tokens: 600,
-      temperature: 0.1,
+      max_tokens: 180,
+      temperature: 0.05,
     };
     let raw;
     try {
@@ -81,11 +82,10 @@ export default {
       return reply(502, { error: "ia_no_disponible" });
     }
     try {
-      const response = typeof raw?.response === "string" ? raw.response : JSON.stringify(raw?.response);
-      const result = parseVisionResult(response, CATALOG.map((food) => food.id));
-      return reply(200, { ...result, restantes: Number.isFinite(remaining) ? remaining : null });
+      const foods = parseFoodNames(raw?.response ?? raw);
+      return reply(200, { foods, restantes });
     } catch {
-      return reply(422, { error: "respuesta_invalida", restantes: Number.isFinite(remaining) ? remaining : null });
+      return reply(422, { error: "respuesta_invalida", restantes });
     }
   },
 };

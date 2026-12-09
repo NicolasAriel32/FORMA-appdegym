@@ -1,5 +1,5 @@
 // Arma los archivos que salen del catálogo de alimentos:
-//   apps/nutrition-ai-worker/src/catalog.mjs   IDs y nombres que ve el modelo
+//   apps/nutrition-ai-worker/src/catalog.mjs   IDs y nombres legacy (no se envían al modelo)
 //   apps/nutrition-ai-worker/worker.js         Worker en un solo archivo, listo para pegar en Cloudflare
 //   apps/web/public/nutrition/catalog.json     valores por 100 g que usa la app para calcular macros
 // Uso: npm run worker:nutrition:build   (es idempotente)
@@ -20,8 +20,7 @@ const strip = (code) => code.replace(/^import .*$/gm, "").replace(/^export (?!de
 const bundle = [
   "// FORMA · Worker de reconocimiento de comida por foto (un solo archivo).",
   "// Generado por tools/nutrition/build-worker.mjs. Para cambiarlo, editá apps/nutrition-ai-worker/src y volvé a correr npm run worker:nutrition:build.",
-  strip(read("packages/domain/src/nutrition-engine.mjs")),
-  strip(read("apps/nutrition-ai-worker/src/catalog.mjs")),
+  strip(read("packages/domain/src/food-photo-recognition.mjs")),
   strip(read("apps/nutrition-ai-worker/src/worker.mjs")),
 ].join("\n");
 write("apps/nutrition-ai-worker/worker.js", bundle);

@@ -127,3 +127,19 @@
 .photo-food-body { grid-template-columns:minmax(125px,1fr) minmax(96px,1fr); }
 .photo-food-body small, .photo-status { font-size:.85rem; line-height:1.45; color:#c2c5d2; }
 .photo-preview { object-fit:contain; max-height:140px; }
+
+.nutrition-qa { width:min(calc(100% - 24px),460px); margin:24px auto; display:grid; gap:14px; }
+.nutrition-qa-card { width:100%; box-sizing:border-box; max-height:none; }
+.nutrition-qa-saved { padding:14px; background:#202539; border-radius:14px; }
+.nutrition-qa-picker select { max-width:100%; }
+.photo-portion-options { display:flex; flex-wrap:wrap; gap:6px; }
+.photo-portion-options button { flex:1 1 auto; min-height:44px; }
+.photo-portion-options button[aria-pressed="true"] { outline:2px solid #bdabff; outline-offset:-2px; }
+.photo-row-confirmed { border-color:rgba(181,218,150,.28); }
+.photo-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.photo-choices > button { flex:1 1 145px; }
+.photo-food-body { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.photo-food-body select { width:100%; min-width:0; }
+@media (max-width:480px) {
+  .photo-food-body { grid-template-columns:1fr; }
+}

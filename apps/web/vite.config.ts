@@ -5,6 +5,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
+  define: {
+    // QA only: production builds have no bundled fixture or entry point.
+    FORMA_NUTRITION_REVIEW_QA: JSON.stringify(process.env.CF_PAGES_BRANCH === "feat/nutrition-photos-free-pilot" || process.env.FORMA_NUTRITION_REVIEW_QA === "1"),
+  },
   root: fileURLToPath(new URL(".", import.meta.url)),
   plugins: [
     react(),

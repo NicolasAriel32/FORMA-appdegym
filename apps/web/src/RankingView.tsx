@@ -47,20 +47,6 @@ function formatRatio(value: number): string {
   return value.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** El peso que cargaste en Nutrición, para no pedirlo dos veces. */
-function nutritionWeight(): number | null {
-  try {
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (key === null || !key.startsWith("forma.nutrition.v1.")) continue;
-      const value = JSON.parse(localStorage.getItem(key) ?? "null") as { profile?: { weightKg?: unknown } } | null;
-      const weight = value?.profile?.weightKg;
-      if (typeof weight === "number" && weight >= MIN_BODY_WEIGHT_KG && weight <= MAX_BODY_WEIGHT_KG) return weight;
-    }
-  } catch { /* sin almacenamiento */ }
-  return null;
-}
-
 const sexLabel: Record<AthleteSex, string> = { M: "Hombres", F: "Mujeres" };
 
 export function RankingView({ loadClient, signedIn, athlete, online, refreshKey, onCreateAccount, onSignIn, onJoin, onPublish, onSaveBodyWeight }: Props): ReactElement {
@@ -320,7 +306,7 @@ function RelativeBoard({ title, rows, missing, error, online, onRetry }: { title
 function BodyWeightPanel({ athlete, me, liftName, missing, online, onSave }: { athlete: Athlete | null; me: RelativeRow | undefined; liftName: string; missing: boolean; online: boolean; onSave: (kg: number | null) => Promise<void> }): ReactElement {
   const saved = athlete?.bodyWeightKg ?? null;
   const [editing, setEditing] = useState(saved === null);
-  const [value, setValue] = useState(() => { const start = saved ?? nutritionWeight(); return start === null ? "" : String(start).replace(".", ","); });
+  const [value, setValue] = useState(() => { return saved === null ? "" : String(saved).replace(".", ","); });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (missing || athlete?.bodyWeightKg === undefined) return <><h2>Fuerza relativa</h2><p>Muy pronto vas a poder cargar tu peso corporal para entrar en esta tabla.</p></>;

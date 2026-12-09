@@ -11,7 +11,34 @@ const cases = {
   arroz: { foods: [{ name: "arroz", uncertain: false }, { name: "frijoles", uncertain: false }, { name: "carne", uncertain: false }, { name: "pescado", uncertain: false }], restantes: null },
 } satisfies Record<string, PhotoAnalysis>;
 
+function SaveQaScreenshot(): ReactElement {
+  const [data, setData] = useState("");
+  // This utility only exists in the isolated QA build. No upload or network request.
+  function saveCapturedJpeg(): void {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length > 4_000_000) return;
+    try {
+      const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+      if (bytes[0] !== 255 || bytes[1] !== 216) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "forma-revision-porciones.jpg";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setData("");
+    } catch { /* A malformed QA screenshot is ignored. */ }
+  }
+  return <main className="nutrition-qa nutrition-form">
+    <label>JPEG de prueba<textarea value={data} onChange={(event) => setData(event.currentTarget.value)} /></label>
+    <button className="primary-button" type="button" onClick={saveCapturedJpeg}>Descargar captura de prueba</button>
+  </main>;
+}
+
 export default function NutritionReviewQa(): ReactElement {
+  return new URLSearchParams(window.location.search).has("exportar-captura") ? <SaveQaScreenshot /> : <ReviewQa />;
+}
+
+function ReviewQa(): ReactElement {
   const [catalog, setCatalog] = useState<CatalogFood[] | null>(null);
   const [error, setError] = useState(false);
   const [caseName, setCaseName] = useState<keyof typeof cases>("almuerzo");
